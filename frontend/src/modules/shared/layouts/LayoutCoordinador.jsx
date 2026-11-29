@@ -92,7 +92,7 @@ const LayoutCoordinador = () => {
       />
       <div className="main-body">
         <SidebarCoordinador onNavigate={handleNavigation} activePage={activePage} />
-        <div className="content-area" style={{ padding: '30px', boxSizing: 'border-box' }}>
+        <div className="content-area">
           <Routes>
             <Route path="/" element={<DashboardCoordinador />} />
             <Route path="/parametrizacion" element={<Parametrizacion />} />

@@ -40,7 +40,7 @@ const LayoutAdmin = () => {
           onNavigate={handleNavigation}
           activePage={activePage}
         />
-        <div className="content-area" style={{ padding: '30px', boxSizing: 'border-box' }}>
+        <div className="content-area">
           <Routes>
             <Route path="/" element={<DashboardAdmin />} />
             <Route path="/usuarios" element={<GestionUsuarios />} />

@@ -464,7 +464,7 @@ const VerFichas = () => {
         </div>
       ) : (
         <div style={{ background: 'white', borderRadius: '12px', padding: '20px', border: '1px solid #e5e7eb', overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', whiteSpace: 'nowrap' }}>
+          <div style={{ overflowX: "auto", width: "100%" }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', whiteSpace: 'nowrap' }}>
             <thead>
               <tr style={{ background: '#fef08a', color: '#1f2937', fontWeight: 'bold', borderBottom: '2px solid #e5e7eb' }}>
                 <th style={{ textAlign: 'left', padding: '10px' }}>Programa Formación</th>
@@ -558,7 +558,7 @@ const VerFichas = () => {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>
