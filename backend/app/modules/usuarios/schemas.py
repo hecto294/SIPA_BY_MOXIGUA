@@ -1,4 +1,9 @@
-﻿class UsuarioOut(BaseModel):
+﻿from datetime import date, datetime
+from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+class UsuarioOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -91,3 +96,85 @@ class RegistrarAprendizRequest(BaseModel):
     instructor_id: Optional[int] = None
     modalidad_id: Optional[int] = None
     fecha_inicio: Optional[date] = None
+
+
+
+
+# ============================================================
+# Clases de Roles
+# ============================================================
+class RolBase(BaseModel):
+    nombre: str = Field(..., min_length=2, max_length=50)
+    descripcion: Optional[str] = Field(None, max_length=255)
+    is_active: Optional[bool] = True
+
+
+class RolCreate(RolBase):
+    pass
+
+
+class RolUpdate(BaseModel):
+    nombre: Optional[str] = Field(None, min_length=2, max_length=50)
+    descripcion: Optional[str] = Field(None, max_length=255)
+    is_active: Optional[bool] = None
+
+
+class RolOut(RolBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+# ============================================================
+# Clases de Usuario (Create / Update)
+# ============================================================
+class UsuarioCreate(BaseModel):
+    nombre: str = Field(..., min_length=2, max_length=100)
+    apellido: str = Field(..., min_length=2, max_length=100)
+    email: str = Field(..., max_length=150)
+    tipo_documento: Optional[str] = None
+    documento_identidad: Optional[str] = None
+    telefono: Optional[str] = None
+    password: str = Field(..., min_length=6)
+    rol_id: int
+    is_active: Optional[bool] = True
+    preferencias_ui: Optional[dict] = None
+
+
+class UsuarioUpdate(BaseModel):
+    nombre: Optional[str] = Field(None, min_length=2, max_length=100)
+    apellido: Optional[str] = Field(None, min_length=2, max_length=100)
+    email: Optional[str] = Field(None, max_length=150)
+    tipo_documento: Optional[str] = None
+    documento_identidad: Optional[str] = None
+    telefono: Optional[str] = None
+    password: Optional[str] = Field(None, min_length=6)
+    rol_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    avatar_url: Optional[str] = None
+    preferencias_ui: Optional[dict] = None
+
+
+# ============================================================
+# Respuesta de registrar aprendiz
+# ============================================================
+class RegistrarAprendizResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    usuario: UsuarioOut
+    proceso_id: int
+    ficha_id: int
+    ficha_numero: str
+    jornada: Optional[str] = None
+    message: str
+
+def validar_fortaleza_password(v: str) -> str:
+    """Valida que la contraseña tenga al menos 8 caracteres,
+    una mayúscula, una minúscula y un número."""
+    if not v or len(v) < 8:
+        raise ValueError("La contraseña debe tener al menos 8 caracteres")
+    if not any(c.isupper() for c in v):
+        raise ValueError("La contraseña debe tener al menos una mayúscula")
+    if not any(c.islower() for c in v):
+        raise ValueError("La contraseña debe tener al menos una minúscula")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("La contraseña debe tener al menos un número")
+    return v
