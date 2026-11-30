@@ -62,6 +62,7 @@ def get_my_dashboard(
             "fecha_fin": None, "estado": None, "ficha": None, "programa": None,
             "empresa": None, "momentos_completados": 0, "bitacoras_subidas": 0,
             "certificado_obtenido": 0, "notificaciones": 0,
+            "avance_proceso": 0, "momentos_realizados": 0, "total_momentos": 3,
         }
 
     proceso_id = proceso["proceso_id"]
@@ -86,6 +87,9 @@ def get_my_dashboard(
         {"aid": current_user.id},
     ).mappings().first()
 
+    from app.modules.procesos.crud import calcular_avance_proceso
+    avance = calcular_avance_proceso(db, proceso_id)
+
     return {
         "tiene_proceso": True,
         "proceso_id": proceso_id,
@@ -99,6 +103,10 @@ def get_my_dashboard(
         "bitacoras_subidas": bitacoras["total"] if bitacoras else 0,
         "certificado_obtenido": certificados["total"] if certificados else 0,
         "notificaciones": notificaciones["total"] if notificaciones else 0,
+        # Avance real del proceso (momentos completados / 3), RF-07
+        "avance_proceso": avance["avance"],
+        "momentos_realizados": avance["momentos_completados"],
+        "total_momentos": avance["total_momentos"],
     }
 
 
@@ -480,6 +488,7 @@ def get_usuarios(
     search: Optional[str] = None,
     rol_id: Optional[int] = None,
     is_active: Optional[bool] = True,
+    incluir_inactivos: bool = Query(False, description="Si es true devuelve activos, inactivos y eliminados"),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR))
 ):
@@ -490,7 +499,7 @@ def get_usuarios(
         limit=limit,
         search=search,
         rol_id=rol_id,
-        is_active=is_active
+        is_active=None if incluir_inactivos else is_active
     )
     return usuarios
 
@@ -751,6 +760,47 @@ def delete_usuario(
     
     crud.delete_usuario(db, usuario)
     return {"message": "Usuario desactivado exitosamente"}
+
+
+def _obtener_usuario_gestionable(db: Session, usuario_id: int, current_user: Usuario) -> Usuario:
+    if usuario_id == current_user.id:
+        raise HTTPException(status_code=400, detail="No puedes cambiar el estado de tu propio usuario")
+    usuario = crud.get_usuario_by_id(db, usuario_id)
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return usuario
+
+
+@router.patch("/{usuario_id}/inactivar")
+def inactivar_usuario(
+    usuario_id: int,
+    data: schemas.MotivoCambioEstado,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    """Inactiva un usuario sin borrarlo y guarda el motivo (RF-019)."""
+    usuario = _obtener_usuario_gestionable(db, usuario_id, current_user)
+    usuario.is_active = False
+    usuario.motivo_inactivacion = data.motivo.strip()
+    usuario.fecha_inactivacion = datetime.utcnow()
+    db.commit()
+    return {"message": "Usuario inactivado exitosamente"}
+
+
+@router.patch("/{usuario_id}/eliminar")
+def eliminar_usuario_logico(
+    usuario_id: int,
+    data: schemas.MotivoCambioEstado,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    """Eliminación lógica: el usuario se conserva en la base y puede restaurarse."""
+    usuario = _obtener_usuario_gestionable(db, usuario_id, current_user)
+    usuario.is_active = False
+    usuario.deleted_at = datetime.utcnow()
+    usuario.motivo_eliminacion = data.motivo.strip()
+    db.commit()
+    return {"message": "Usuario eliminado exitosamente"}
 
 
 @router.post("/{usuario_id}/activate")

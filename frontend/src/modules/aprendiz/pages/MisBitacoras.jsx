@@ -65,6 +65,7 @@ const MisBitacoras = () => {
   const [bimestres, setBimestres] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [fechaInicioProceso, setFechaInicioProceso] = useState(null);
 
   // 🔥 Fecha "hoy" en tiempo real (se actualiza cada 60 seg)
   const [hoy, setHoy] = useState(new Date());
@@ -112,10 +113,14 @@ const MisBitacoras = () => {
       if (!userStr) throw new Error('Usuario no autenticado');
       const user = JSON.parse(userStr);
 
-      const bitacoras = await apiClient.get(`/bitacoras/aprendiz/${user.id}`);
-      console.log('📚 Bitácoras reales:', bitacoras);
+      const [bitacoras, dashboard] = await Promise.all([
+        apiClient.get(`/bitacoras/aprendiz/${user.id}`),
+        apiClient.get('/usuarios/me/dashboard').catch(() => null),
+      ]);
+      const inicio = dashboard?.fecha_inicio ? parsearFechaLocal(dashboard.fecha_inicio) : null;
+      setFechaInicioProceso(inicio);
 
-      const bimestresAgrupados = agruparEnBimestres(bitacoras);
+      const bimestresAgrupados = agruparEnBimestres(Array.isArray(bitacoras) ? bitacoras : [], inicio);
       setBimestres(bimestresAgrupados);
     } catch (err) {
       console.error('Error al cargar bitácoras:', err);
@@ -126,33 +131,35 @@ const MisBitacoras = () => {
   };
 
   // ==========================================================
-  // 🔥 CALCULAR ESTADO DEL BIMESTRE POR FECHAS
-  //   1er Bimestre: ene - abr
-  //   2do Bimestre: may - sep
-  //   3er Bimestre: oct - dic
+  // 🔥 RANGO DE CADA BIMESTRE
+  //   Se cuenta desde el inicio del proceso de etapa productiva:
+  //   bimestre 1 = meses 1-2, bimestre 2 = meses 3-4, bimestre 3 = meses 5-6.
+  //   (Mismo cálculo que el backend en bitacoras/router.py -> calcular_bimestre)
   // ==========================================================
-  const calcularEstadoBimestre = (numBimestre) => {
-    const fechaActual = hoy;
-    const anio = fechaActual.getFullYear();
+  const parsearFechaLocal = (iso) => {
+    const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+    return new Date(a, m - 1, d);
+  };
 
-    const RANGOS = {
-      1: { inicio: new Date(anio, 0, 1),  fin: new Date(anio, 3, 30, 23, 59, 59) },
-      2: { inicio: new Date(anio, 4, 1),  fin: new Date(anio, 8, 30, 23, 59, 59) },
-      3: { inicio: new Date(anio, 9, 1),  fin: new Date(anio, 11, 31, 23, 59, 59) },
-    };
+  const rangoBimestre = (numBimestre, inicio = fechaInicioProceso) => {
+    if (!inicio) return null;
+    const desde = new Date(inicio.getFullYear(), inicio.getMonth() + (numBimestre - 1) * 2, 1);
+    const hasta = new Date(inicio.getFullYear(), inicio.getMonth() + numBimestre * 2, 0, 23, 59, 59);
+    return { inicio: desde, fin: hasta };
+  };
 
-    const rango = RANGOS[numBimestre];
-    if (!rango) return 'Próximo';
-
-    if (fechaActual > rango.fin) return 'Completo';
-    if (fechaActual >= rango.inicio && fechaActual <= rango.fin) return 'En proceso';
+  const calcularEstadoBimestre = (numBimestre, inicio = fechaInicioProceso) => {
+    const rango = rangoBimestre(numBimestre, inicio);
+    if (!rango) return 'En proceso';
+    if (hoy > rango.fin) return 'Completo';
+    if (hoy >= rango.inicio) return 'En proceso';
     return 'Próximo';
   };
 
   // ==========================================================
   // 🔥 AGRUPAR EN BIMESTRES
   // ==========================================================
-  const agruparEnBimestres = (bitacoras) => {
+  const agruparEnBimestres = (bitacoras, inicio = fechaInicioProceso) => {
     const NOMBRES = ['1er Bimestre', '2do Bimestre', '3er Bimestre'];
     const DESCRIPCIONES = [
       'Bitácoras correspondientes al primer bimestre del proceso formativo.',
@@ -169,21 +176,14 @@ const MisBitacoras = () => {
         ? Math.round((aprobadas / semanas.length) * 100)
         : 0;
 
-      const anioActual = new Date().getFullYear();
-      const RANGOS_FECHAS = {
-        1: { inicio: new Date(anioActual, 0, 1),  fin: new Date(anioActual, 3, 30) },
-        2: { inicio: new Date(anioActual, 4, 1),  fin: new Date(anioActual, 8, 30) },
-        3: { inicio: new Date(anioActual, 9, 1),  fin: new Date(anioActual, 11, 31) },
-      };
-
-      const rangoFechas = RANGOS_FECHAS[numBimestre];
+      const rangoFechas = rangoBimestre(numBimestre, inicio);
       const fechaInicio = rangoFechas ? formatearFecha(rangoFechas.inicio) : '—';
       const fechaFin = rangoFechas ? formatearFecha(rangoFechas.fin) : '—';
 
       return {
         id: numBimestre,
         nombre: NOMBRES[idx],
-        estado: calcularEstadoBimestre(numBimestre),
+        estado: calcularEstadoBimestre(numBimestre, inicio),
         descripcion: DESCRIPCIONES[idx],
         fechaInicio,
         fechaFin,
@@ -204,11 +204,15 @@ const MisBitacoras = () => {
 
     return {
       id: b.id,
-      nombre: `Semana ${b.numero_bitacora}`,
-      fecha: b.fecha_envio ? formatearFecha(new Date(b.fecha_envio)) : '—',
+      nombre: b.titulo || `Bitácora ${b.numero_bitacora}`,
+      fecha: b.fecha_envio
+        ? formatearFecha(new Date(b.fecha_envio))
+        : `Periodo ${b.periodo_reportado || '—'}`,
       estado: mapEstado[b.estado] || 'Pendiente de revisión',
       estadoRaw: b.estado,
-      descripcion: b.titulo || b.contenido || 'Sin descripción',
+      titulo: b.titulo || '',
+      periodo: b.periodo_reportado || '',
+      descripcion: b.contenido || b.titulo || 'Sin descripción',
       observacion: b.instructor_retroalimentacion || null,
       evidencias: (b.archivos || []).map(a => ({
         id: a.id,
@@ -230,186 +234,153 @@ const MisBitacoras = () => {
   };
 
   // ==========================================================
-  // CARGAR BITÁCORA NUEVA
+  // GUARDAR EN EL SERVIDOR (borrador / envío)
   // ==========================================================
-  const handleCargarBitacora = () => {
-    const bimestreOptions = bimestres.map(b =>
-      `<option value="${b.id}">${b.nombre}</option>`
-    ).join('');
-
+  const mostrarErrorApi = (err) =>
     Swal.fire({
-      title: '📤 Cargar Bitácora',
+      icon: 'error',
+      title: 'No se pudo guardar',
+      text: err.message || 'Error inesperado',
+      confirmButtonColor: '#dc2626',
+    });
+
+  /**
+   * Crea o actualiza una bitácora, sube los PDF y, si enviar=true, la envía al instructor.
+   * Las evidencias se suben mientras la bitácora sigue en borrador; después se envía.
+   */
+  const guardarBitacora = async ({ id, titulo, contenido, periodo, archivos, enviar }) => {
+    let bitacoraId = id;
+    if (bitacoraId) {
+      await bitacoraService.updateBitacora(bitacoraId, {
+        titulo,
+        contenido,
+        periodo_reportado: periodo,
+      });
+    } else {
+      const creada = await bitacoraService.createBitacora({
+        titulo,
+        contenido,
+        periodo_reportado: periodo,
+        enviar: false,
+      });
+      bitacoraId = creada.id;
+    }
+    if (archivos && archivos.length > 0) {
+      await bitacoraService.subirEvidencias(bitacoraId, archivos);
+    }
+    if (enviar) {
+      await bitacoraService.updateBitacora(bitacoraId, { enviar: true });
+    }
+    await cargarBitacoras();
+    return bitacoraId;
+  };
+
+  /**
+   * Formulario de bitácora (nueva, edición de borrador o corrección).
+   * Botón principal = Enviar al instructor; botón secundario = Guardar borrador.
+   */
+  const abrirFormularioBitacora = async ({ semana = null, modo = 'nueva' } = {}) => {
+    const esCorreccion = modo === 'correccion';
+    const titulo = semana?.titulo || '';
+    const periodo = semana?.periodo || new Date().toISOString().slice(0, 7);
+    const descripcion = semana?.descripcion && semana.descripcion !== 'Sin descripción' ? semana.descripcion : '';
+    const yaTieneEvidencias = (semana?.evidencias || []).length > 0;
+
+    const result = await Swal.fire({
+      title: esCorreccion
+        ? '📤 Corregir bitácora'
+        : semana
+          ? '✏️ Editar borrador'
+          : '📤 Nueva bitácora',
       html: `
         <div style="text-align: left; padding: 5px 0;">
-          <div style="margin: 12px 0;">
-            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 4px;">
-              Bimestre *
-            </label>
-            <select id="bimestre-select" 
-              style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;"
-            >
-              ${bimestreOptions}
-            </select>
-          </div>
-          <div style="margin: 12px 0;">
-            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 4px;">
-              Semana *
-            </label>
-            <input id="semana-input" 
-              style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;"
-              placeholder="Ej: Semana 7"
-            />
-          </div>
-          <div style="margin: 12px 0;">
-            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 4px;">
-              Fecha *
-            </label>
-            <input id="fecha-input" type="date"
-              style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;"
-            />
-          </div>
-          <div style="margin: 12px 0;">
-            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 4px;">
-              Descripción *
-            </label>
-            <textarea id="descripcion-input" 
-              style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; min-height: 80px; resize: vertical;"
-              placeholder="Describe las actividades realizadas en esta semana..."
-            ></textarea>
-          </div>
-          <div style="margin: 12px 0; padding: 20px; border: 2px dashed #d1d5db; border-radius: 8px; text-align: center;">
-            <i class="fas fa-paperclip" style="font-size: 24px; color: #3ca203;"></i>
-            <p style="margin: 8px 0 0 0; font-size: 13px; color: #6b7280;">
-              Adjunta tus evidencias (PDF) *
+          ${esCorreccion ? `
+            <div style="margin: 12px 0; background: #fef3c7; padding: 12px 16px; border-radius: 8px; border-left: 4px solid #f59e0b;">
+              <strong style="font-size: 13px;"><i class="fas fa-comment"></i> Corrección solicitada:</strong>
+              <p style="margin: 4px 0 0 0; font-size: 14px;">${semana?.observacion || 'El instructor solicitó correcciones.'}</p>
+            </div>` : ''}
+          <label style="display:block;font-size:13px;font-weight:600;color:#374151;margin:12px 0 4px;">Título / semana *</label>
+          <input id="bt-titulo" maxlength="200" placeholder="Ej: Semana 7"
+            style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;box-sizing:border-box;" />
+          <label style="display:block;font-size:13px;font-weight:600;color:#374151;margin:12px 0 4px;">Mes reportado *</label>
+          <input id="bt-periodo" type="month"
+            style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;box-sizing:border-box;" />
+          <label style="display:block;font-size:13px;font-weight:600;color:#374151;margin:12px 0 4px;">Descripción de actividades *</label>
+          <textarea id="bt-descripcion" placeholder="Describe las actividades realizadas..."
+            style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;box-sizing:border-box;min-height:100px;resize:vertical;"></textarea>
+          <div style="margin:12px 0;padding:16px;border:2px dashed #d1d5db;border-radius:8px;text-align:center;">
+            <i class="fas fa-paperclip" style="font-size:22px;color:#3ca203;"></i>
+            <p style="margin:6px 0 0 0;font-size:13px;color:#6b7280;">
+              Evidencias (PDF)${yaTieneEvidencias ? ' — ya tiene evidencias, puedes agregar más' : ' — obligatorias para enviar'}
             </p>
-            <input type="file" id="evidencia-input" multiple accept="application/pdf"
-              style="width: 100%; padding: 8px; border: none; font-size: 13px;"
-            />
-            <p style="font-size: 11px; color: #9ca3af; margin: 4px 0 0 0;">
-              Solo se permiten archivos PDF
-            </p>
-            <p id="evidencia-input-error" style="font-size: 12px; color: #dc2626; margin: 4px 0 0 0; display: none; font-weight: 600;">
-              ❌ Solo se permiten archivos PDF
-            </p>
+            <input type="file" id="bt-evidencias" multiple accept="application/pdf" style="width:100%;padding:8px;border:none;font-size:13px;" />
           </div>
-          <p style="font-size: 11px; color: #9ca3af; margin: 6px 0 0 0; text-align: left;">
-            * Campos obligatorios
+          <p style="font-size:12px;color:#6b7280;margin:0;">
+            <strong>Guardar borrador</strong>: podrás seguir editándola. <strong>Enviar</strong>: pasa a revisión del instructor y ya no se puede editar.
           </p>
-        </div>
-      `,
-      icon: 'info',
-      confirmButtonText: '📤 Cargar Bitácora',
-      confirmButtonColor: '#3ca203',
-      showCancelButton: true,
-      cancelButtonText: '❌ Cancelar',
-      cancelButtonColor: '#ef4444',
-      width: '500px',
-      padding: '1.5rem',
-
+        </div>`,
       didOpen: () => {
-        const input = document.getElementById('evidencia-input');
-        const errorMsg = document.getElementById('evidencia-input-error');
-        if (input) {
-          input.value = '';
-          if (errorMsg) errorMsg.style.display = 'none';
-          input.addEventListener('change', async (e) => {
-            const files = Array.from(e.target.files || []);
-            if (files.length === 0) return;
-            for (const f of files) {
-              const r = await validarPdf(f, 5);
-              if (!r.ok) {
-                if (errorMsg) { errorMsg.textContent = r.msg; errorMsg.style.display = 'block'; }
-                input.value = '';
-                return;
-              }
-            }
-            if (errorMsg) errorMsg.style.display = 'none';
-          });
-        }
+        document.getElementById('bt-titulo').value = titulo;
+        document.getElementById('bt-periodo').value = periodo;
+        document.getElementById('bt-descripcion').value = descripcion;
       },
-
-      preConfirm: async () => {
-        const bimestre = document.getElementById('bimestre-select').value;
-        const semana = document.getElementById('semana-input').value;
-        const fecha = document.getElementById('fecha-input').value;
-        const descripcion = document.getElementById('descripcion-input').value;
-        const evidenciaInput = document.getElementById('evidencia-input');
-        const evidenciaFiles = evidenciaInput.files;
-
-        if (!bimestre) { Swal.showValidationMessage('⚠️ Por favor selecciona un bimestre'); return false; }
-        if (!semana.trim()) { Swal.showValidationMessage('⚠️ Por favor ingresa el nombre de la semana'); return false; }
-        if (!fecha) { Swal.showValidationMessage('⚠️ Por favor selecciona una fecha'); return false; }
-        if (!descripcion.trim()) { Swal.showValidationMessage('⚠️ Por favor ingresa una descripción'); return false; }
-        if (evidenciaFiles.length === 0) { Swal.showValidationMessage('⚠️ Por favor adjunta al menos un PDF'); return false; }
-
-        for (const f of evidenciaFiles) {
-          const r = await validarPdf(f, 5);
-          if (!r.ok) { Swal.showValidationMessage(r.msg); return false; }
-        }
-
-        const evidencias = Array.from(evidenciaFiles).map(f => ({
-          nombre: f.name,
-          titulo: `Evidencia ${semana.trim()}`,
-        }));
-
-        return { bimestre, semana: semana.trim(), fecha, descripcion: descripcion.trim(), evidencias };
-      }
-    }).then((result) => {
-      if (result.isConfirmed && result.value) {
-        const { bimestre, semana, fecha, descripcion, evidencias } = result.value;
-        const fechaFormateada = formatearFecha(new Date(fecha));
-
-        const nuevaSemana = {
-          id: Date.now(),
-          nombre: semana,
-          fecha: fechaFormateada,
-          estado: 'Pendiente de revisión',
-          estadoRaw: 'ENVIADA',
-          descripcion: descripcion,
-          observacion: null,
-          evidencias: evidencias,
-        };
-
-        setBimestres(prev => prev.map(b => {
-          if (b.id === parseInt(bimestre)) {
-            return { ...b, semanas: [...b.semanas, nuevaSemana] };
-          }
-          return b;
-        }));
-
-        Swal.fire({
-          title: '✅ ¡Bitácora cargada exitosamente!',
-          html: `
-            <div style="text-align: left; padding: 10px 0;">
-              <div style="background: #f0fdf4; padding: 12px; border-radius: 8px; border: 1px solid #bbf7d0;">
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Bimestre:</strong> ${bimestres.find(b => b.id === parseInt(bimestre))?.nombre}
-                </p>
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Semana:</strong> ${semana}
-                </p>
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Fecha:</strong> ${fechaFormateada}
-                </p>
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Evidencias:</strong> ${evidencias.map(ev => ev.nombre).join(', ')}
-                </p>
-              </div>
-              <p style="margin: 10px 0 0 0; font-size: 13px; color: #9ca3af; text-align: center;">
-                Tu bitácora ha sido enviada para revisión.
-              </p>
-            </div>
-          `,
-          icon: 'success',
-          confirmButtonText: '✅ Aceptar',
-          confirmButtonColor: '#3ca203',
-          timer: 3000,
-          timerProgressBar: true,
-          width: '480px'
-        });
-      }
+      showCancelButton: true,
+      showDenyButton: !esCorreccion,
+      confirmButtonText: esCorreccion ? '📤 Reenviar' : '📤 Enviar al instructor',
+      denyButtonText: '💾 Guardar borrador',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#3ca203',
+      denyButtonColor: '#0ea5e9',
+      width: '540px',
+      preConfirm: () => leerFormulario(true, yaTieneEvidencias),
+      preDeny: () => leerFormulario(false, yaTieneEvidencias),
     });
+
+    if (!result.value) return;
+    const enviar = result.isConfirmed;
+
+    try {
+      Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      await guardarBitacora({ id: semana?.id, ...result.value, enviar });
+      Swal.fire({
+        icon: 'success',
+        title: enviar ? '✅ Bitácora enviada' : '💾 Borrador guardado',
+        text: enviar
+          ? 'Tu bitácora quedó pendiente de revisión del instructor.'
+          : 'Puedes seguir editándola desde el detalle del bimestre.',
+        confirmButtonColor: '#3ca203',
+        timer: 2500,
+      });
+    } catch (err) {
+      mostrarErrorApi(err);
+    }
   };
+
+  const leerFormulario = async (paraEnviar, yaTieneEvidencias) => {
+    const titulo = document.getElementById('bt-titulo').value.trim();
+    const periodo = document.getElementById('bt-periodo').value;
+    const contenido = document.getElementById('bt-descripcion').value.trim();
+    const archivos = Array.from(document.getElementById('bt-evidencias').files || []);
+
+    if (titulo.length < 3) { Swal.showValidationMessage('⚠️ Escribe un título (mínimo 3 caracteres)'); return false; }
+    if (!/^\d{4}-\d{2}$/.test(periodo)) { Swal.showValidationMessage('⚠️ Selecciona el mes reportado'); return false; }
+    if (contenido.length < 5) { Swal.showValidationMessage('⚠️ Describe las actividades realizadas'); return false; }
+    if (paraEnviar && archivos.length === 0 && !yaTieneEvidencias) {
+      Swal.showValidationMessage('⚠️ Para enviar debes adjuntar al menos un PDF');
+      return false;
+    }
+    for (const f of archivos) {
+      const r = await validarPdf(f, 5);
+      if (!r.ok) { Swal.showValidationMessage(r.msg); return false; }
+    }
+    return { titulo, periodo, contenido, archivos };
+  };
+
+  const handleCargarBitacora = () => abrirFormularioBitacora({ modo: 'nueva' });
+
+  const handleEditarBorrador = (semana) => abrirFormularioBitacora({ semana, modo: 'borrador' });
+
+  const handleReenviarBitacora = (semana) => abrirFormularioBitacora({ semana, modo: 'correccion' });
 
   // ==========================================================
   // ENVIAR BITÁCORA AL INSTRUCTOR
@@ -560,154 +531,6 @@ const MisBitacoras = () => {
   };
 
   // ==========================================================
-  // REENVIAR BITÁCORA CON CORRECCIÓN
-  // ==========================================================
-  const handleReenviarBitacora = (semana, bimestreId) => {
-    Swal.fire({
-      title: '📤 Reenviar Bitácora con Correcciones',
-      html: `
-        <div style="text-align: left; padding: 5px 0;">
-          <div style="margin: 12px 0; background: #fef3c7; padding: 12px 16px; border-radius: 8px; border-left: 4px solid #f59e0b;">
-            <p style="margin: 0; font-size: 13px; color: #6b7280;">
-              <strong><i class="fas fa-comment"></i> Corrección solicitada:</strong>
-            </p>
-            <p style="margin: 4px 0 0 0; font-size: 14px; color: #1f2937;">${semana.observacion || 'El instructor ha solicitado correcciones para esta bitácora.'}</p>
-          </div>
-          <div style="margin: 12px 0;">
-            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 4px;">
-              Descripción corregida *
-            </label>
-            <textarea id="descripcion-corregida" 
-              style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; min-height: 100px; resize: vertical;"
-              placeholder="Describe las correcciones realizadas en la bitácora..."
-            >${semana.descripcion}</textarea>
-          </div>
-          <div style="margin: 12px 0; padding: 20px; border: 2px dashed #d1d5db; border-radius: 8px; text-align: center;">
-            <i class="fas fa-paperclip" style="font-size: 24px; color: #3ca203;"></i>
-            <p style="margin: 8px 0 0 0; font-size: 13px; color: #6b7280;">
-              Adjunta nuevas evidencias (PDF) *
-            </p>
-            <input type="file" id="evidencia-corregida" multiple accept="application/pdf"
-              style="width: 100%; padding: 8px; border: none; font-size: 13px;"
-            />
-            <p style="font-size: 11px; color: #9ca3af; margin: 4px 0 0 0;">
-              Solo se permiten archivos PDF
-            </p>
-            <p id="evidencia-corregida-error" style="font-size: 12px; color: #dc2626; margin: 4px 0 0 0; display: none; font-weight: 600;">
-              ❌ Solo se permiten archivos PDF
-            </p>
-          </div>
-        </div>
-      `,
-      icon: 'warning',
-      confirmButtonText: '📤 Reenviar con correcciones',
-      confirmButtonColor: '#f59e0b',
-      showCancelButton: true,
-      cancelButtonText: '❌ Cancelar',
-      cancelButtonColor: '#ef4444',
-      width: '520px',
-      padding: '1.5rem',
-
-      didOpen: () => {
-        const input = document.getElementById('evidencia-corregida');
-        const errorMsg = document.getElementById('evidencia-corregida-error');
-        if (input) {
-          input.value = '';
-          if (errorMsg) errorMsg.style.display = 'none';
-          input.addEventListener('change', async (e) => {
-            const files = Array.from(e.target.files || []);
-            if (files.length === 0) return;
-            for (const f of files) {
-              const r = await validarPdf(f, 5);
-              if (!r.ok) {
-                if (errorMsg) { errorMsg.textContent = r.msg; errorMsg.style.display = 'block'; }
-                input.value = '';
-                return;
-              }
-            }
-            if (errorMsg) errorMsg.style.display = 'none';
-          });
-        }
-      },
-
-      preConfirm: async () => {
-        const descripcion = document.getElementById('descripcion-corregida').value;
-        const evidenciaInput = document.getElementById('evidencia-corregida');
-        const evidenciaFiles = evidenciaInput.files;
-
-        if (!descripcion.trim()) { Swal.showValidationMessage('⚠️ Por favor ingresa la descripción corregida'); return false; }
-        if (evidenciaFiles.length === 0) { Swal.showValidationMessage('⚠️ Por favor adjunta al menos un PDF'); return false; }
-
-        for (const f of evidenciaFiles) {
-          const r = await validarPdf(f, 5);
-          if (!r.ok) { Swal.showValidationMessage(r.msg); return false; }
-        }
-
-        const nuevasEvidencias = Array.from(evidenciaFiles).map(f => ({
-          nombre: f.name,
-          titulo: `Evidencia ${semana.nombre}`,
-        }));
-
-        return { descripcion: descripcion.trim(), nuevasEvidencias };
-      }
-    }).then((result) => {
-      if (result.isConfirmed && result.value) {
-        const { descripcion, nuevasEvidencias } = result.value;
-
-        setBimestres(prev => prev.map(b => {
-          if (b.id === bimestreId) {
-            return {
-              ...b,
-              semanas: b.semanas.map(s => {
-                if (s.id === semana.id) {
-                  return {
-                    ...s,
-                    descripcion: descripcion,
-                    estado: 'Pendiente de revisión',
-                    estadoRaw: 'ENVIADA',
-                    observacion: null,
-                    evidencias: nuevasEvidencias,
-                  };
-                }
-                return s;
-              }),
-            };
-          }
-          return b;
-        }));
-
-        Swal.fire({
-          title: '✅ ¡Bitácora reenviada!',
-          html: `
-            <div style="text-align: left; padding: 10px 0;">
-              <div style="background: #f0fdf4; padding: 12px; border-radius: 8px; border: 1px solid #bbf7d0;">
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Semana:</strong> ${semana.nombre}
-                </p>
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Nuevo estado:</strong> Pendiente de revisión
-                </p>
-                <p style="margin: 4px 0; font-size: 14px; color: #1f2937;">
-                  <strong>Evidencias:</strong> ${nuevasEvidencias.map(ev => ev.nombre).join(', ')}
-                </p>
-              </div>
-              <p style="margin: 10px 0 0 0; font-size: 13px; color: #9ca3af; text-align: center;">
-                Tu bitácora ha sido reenviada con las correcciones para revisión.
-              </p>
-            </div>
-          `,
-          icon: 'success',
-          confirmButtonText: '✅ Aceptar',
-          confirmButtonColor: '#3ca203',
-          timer: 3000,
-          timerProgressBar: true,
-          width: '480px'
-        });
-      }
-    });
-  };
-
-  // ==========================================================
   // VER DETALLES
   // ==========================================================
   const esBorrador = (s) =>
@@ -720,10 +543,10 @@ const MisBitacoras = () => {
     s.estadoRaw === 'CON_OBSERVACIONES';
 
   const handleVerDetalles = (bimestre) => {
-    if (bimestre.estado !== 'En proceso') {
+    if (bimestre.estado === 'Próximo' && bimestre.semanas.length === 0) {
       Swal.fire({
         title: '🔒 Bimestre No Activo',
-        text: `El ${bimestre.nombre} no está activo actualmente. Podrás ver las bitácoras cuando esté en su periodo.`,
+        text: `El ${bimestre.nombre} aún no ha comenzado.`,
         icon: 'warning',
         confirmButtonText: 'Entendido',
         confirmButtonColor: '#3ca203'
@@ -791,6 +614,15 @@ const MisBitacoras = () => {
             </button>
           ` : ''}
 
+          ${esBorrador(semana) ? `
+            <button 
+              onclick="window.editarBorrador(${semana.id}, ${bimestre.id})"
+              style="background: #0ea5e9; color: white; border: none; padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer;"
+            >
+              <i class="fas fa-edit"></i> Editar
+            </button>
+          ` : ''}
+
           ${puedeEnviar(semana) ? `
             <button 
               onclick="window.enviarBitacora(${semana.id}, '${enc(semana.nombre)}')"
@@ -814,12 +646,17 @@ const MisBitacoras = () => {
     `).join('');
 
     // ---- Handlers globales usados por el HTML del modal ----
+    const buscarSemana = (semanaId, bimestreId) =>
+      bimestres.find(x => x.id === bimestreId)?.semanas.find(x => x.id === semanaId);
+
     window.reenviarBitacora = (semanaId, bimestreId) => {
-      const b = bimestres.find(x => x.id === bimestreId);
-      if (b) {
-        const s = b.semanas.find(x => x.id === semanaId);
-        if (s) handleReenviarBitacora(s, bimestreId);
-      }
+      const sem = buscarSemana(semanaId, bimestreId);
+      if (sem) handleReenviarBitacora(sem);
+    };
+
+    window.editarBorrador = (semanaId, bimestreId) => {
+      const sem = buscarSemana(semanaId, bimestreId);
+      if (sem) handleEditarBorrador(sem);
     };
 
     window.enviarBitacora = (id, nombre) => {
@@ -896,6 +733,7 @@ const MisBitacoras = () => {
     if (estado === 'Aprobada') return '#10b981';
     if (estado === 'Requiere corrección') return '#ef4444';
     if (estado === 'Pendiente de revisión') return '#f59e0b';
+    if (estado === 'Borrador') return '#0ea5e9';
     return '#6b7280';
   };
 
@@ -903,6 +741,7 @@ const MisBitacoras = () => {
     if (estado === 'Aprobada') return 'fa-check-circle';
     if (estado === 'Requiere corrección') return 'fa-exclamation-circle';
     if (estado === 'Pendiente de revisión') return 'fa-clock';
+    if (estado === 'Borrador') return 'fa-pencil-alt';
     return 'fa-circle';
   };
 
@@ -995,15 +834,16 @@ const MisBitacoras = () => {
           const borradoresCount = borradores(bimestre.semanas);
           const color = getColorEstadoBimestre(estadoCalculado);
 
-          const esActivo = estadoCalculado === 'En proceso';
+          // Los bimestres completos también se pueden consultar (solo los próximos quedan bloqueados)
+          const esActivo = estadoCalculado !== 'Próximo';
 
           return (
             <div 
               key={bimestre.id} 
               className={`bimestre-card ${esActivo ? 'activo' : 'inactivo'}`}
               style={{
-                opacity: esActivo ? 1 : 0.6,
-                filter: esActivo ? 'none' : 'grayscale(80%)',
+                opacity: estadoCalculado === 'En proceso' ? 1 : esActivo ? 0.85 : 0.6,
+                filter: estadoCalculado === 'En proceso' ? 'none' : 'grayscale(60%)',
                 pointerEvents: esActivo ? 'auto' : 'none'
               }}
             >
@@ -1084,7 +924,11 @@ const MisBitacoras = () => {
                       title={esActivo ? 'Ver detalles' : 'Este bimestre no está activo'}
                     >
                       <i className="fas fa-eye"></i> 
-                      {esActivo ? 'Ver detalles del bimestre' : `Se activará el ${bimestre.fechaInicio}`}
+                      {!esActivo
+                        ? `Se activará el ${bimestre.fechaInicio}`
+                        : estadoCalculado === 'Completo'
+                          ? 'Ver bitácoras del bimestre'
+                          : 'Ver detalles del bimestre'}
                     </button>
                   </>
                 )}

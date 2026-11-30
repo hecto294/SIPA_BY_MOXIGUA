@@ -3,7 +3,14 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import EstadoProceso, EstadoSofia, EstadoDocumento, TipoNovedad
+from app.models import (
+    EstadoProceso,
+    EstadoSofia,
+    EstadoDocumento,
+    TipoNovedad,
+    EstadoMedidaFormativa,
+    EstadoCorreoDesercion,
+)
 
 
 # ================== Proceso Etapa Productiva ==================
@@ -161,3 +168,33 @@ class ProcesoAvance(BaseModel):
     avance: float
     momentos_completados: int
     total_momentos: int
+
+
+# ================== Medidas formativas y correos de deserción ==================
+class MedidasFormativasUpdate(BaseModel):
+    llamado_atencion_estado: Optional[EstadoMedidaFormativa] = None
+    plan_mejoramiento_estado: Optional[EstadoMedidaFormativa] = None
+    correo_desercion_1_estado: Optional[EstadoCorreoDesercion] = None
+    correo_desercion_2_estado: Optional[EstadoCorreoDesercion] = None
+    fecha_llamado_atencion: Optional[date] = None
+    fecha_plan_mejoramiento: Optional[date] = None
+    fecha_correo_desercion_1: Optional[date] = None
+    fecha_correo_desercion_2: Optional[date] = None
+    observaciones: Optional[str] = Field(None, max_length=2000)
+
+
+class MedidasFormativasOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: Optional[int] = None
+    proceso_id: int
+    llamado_atencion_estado: str = "PENDIENTE"
+    plan_mejoramiento_estado: str = "PENDIENTE"
+    correo_desercion_1_estado: str = "NO_APLICA"
+    correo_desercion_2_estado: str = "NO_APLICA"
+    fecha_llamado_atencion: Optional[date] = None
+    fecha_plan_mejoramiento: Optional[date] = None
+    fecha_correo_desercion_1: Optional[date] = None
+    fecha_correo_desercion_2: Optional[date] = None
+    observaciones: Optional[str] = None
+    updated_at: Optional[datetime] = None

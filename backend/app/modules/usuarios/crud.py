@@ -166,8 +166,12 @@ def delete_usuario(db: Session, usuario: Usuario) -> Usuario:
 
 
 def activate_usuario(db: Session, usuario: Usuario) -> Usuario:
-    """Activa un usuario"""
+    """Activa (o restaura) un usuario y limpia los motivos guardados"""
     usuario.is_active = True
+    usuario.deleted_at = None
+    usuario.motivo_inactivacion = None
+    usuario.fecha_inactivacion = None
+    usuario.motivo_eliminacion = None
     db.commit()
     db.refresh(usuario)
     return usuario

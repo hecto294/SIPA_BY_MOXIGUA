@@ -45,6 +45,13 @@ export const bitacoraService = {
     return await apiClient.delete(API_ENDPOINTS.BITACORAS.DELETE(id));
   },
 
+  // Adjunta evidencias PDF a una bitácora del aprendiz (borrador o con observaciones)
+  subirEvidencias: async (bitacoraId, files) => {
+    const formData = new FormData();
+    Array.from(files || []).forEach((f) => formData.append('files', f));
+    return await apiClient.post(`/bitacoras/${bitacoraId}/evidencias`, formData);
+  },
+
   // RF-083: descargar el archivo real de una evidencia (con sesion)
   descargarEvidencia: async (evidenciaId, nombreArchivo = 'archivo') => {
     const base = import.meta.env.VITE_API_URL || 'http://localhost:8000';

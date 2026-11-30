@@ -6,6 +6,7 @@ import SidebarCoordinador from '@/modules/coordinador/components/SidebarCoordina
 import '@/App.css';
 
 import GestionModalidades from '@/modules/shared/pages/GestionModalidades';
+import GestionProceso from '@/modules/shared/pages/GestionProceso';
 import DashboardCoordinador from "@/modules/coordinador/pages/DashboardCoordinador";
 import VerFichas from "@/modules/coordinador/pages/VerFichas";
 import VerAprendices from "@/modules/coordinador/pages/VerAprendices";
@@ -134,6 +135,7 @@ const LayoutCoordinador = () => {
             {/* 🔥 Ruta de Soportes */}
             <Route path="/soportes" element={<Soportes />} />
             <Route path="/modalidades" element={<GestionModalidades />} />
+            <Route path="/proceso/:procesoId" element={<GestionProceso rol="coordinador" />} />
           </Routes>
         </div>
       </div>

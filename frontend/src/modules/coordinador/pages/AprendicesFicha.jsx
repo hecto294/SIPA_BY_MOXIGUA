@@ -12,6 +12,8 @@ const AprendicesFicha = () => {
   const [programa, setPrograma] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [filtroEstado, setFiltroEstado] = useState('activos'); // activos | desactivados | todos
+  const [busqueda, setBusqueda] = useState('');
 
   useEffect(() => {
     cargarDatos();
@@ -33,8 +35,9 @@ const AprendicesFicha = () => {
         setPrograma(programaData);
       }
 
-      const aprendicesData = await fichaService.getAprendicesByFicha(idFicha);
-      console.log('✅ Aprendices recibidos:', aprendicesData);
+      const aprendicesData = await fichaService.getAprendicesByFicha(idFicha, {
+        incluir_inactivos: true,
+      });
       setAprendices(Array.isArray(aprendicesData) ? aprendicesData : []);
     } catch (err) {
       console.error('Error al cargar:', err);
@@ -43,6 +46,16 @@ const AprendicesFicha = () => {
       setLoading(false);
     }
   };
+
+  const termino = busqueda.trim().toLowerCase();
+  const aprendicesFiltrados = aprendices.filter((ap) => {
+    if (filtroEstado === 'activos' && ap.desactivado) return false;
+    if (filtroEstado === 'desactivados' && !ap.desactivado) return false;
+    if (!termino) return true;
+    return [ap.nombre, ap.correo, ap.documento_identidad]
+      .some((v) => String(v || '').toLowerCase().includes(termino));
+  });
+  const totalDesactivados = aprendices.filter((ap) => ap.desactivado).length;
 
   if (loading) {
     return (
@@ -102,8 +115,43 @@ const AprendicesFicha = () => {
           Aprendices de la Ficha {ficha?.numero_ficha || idFicha}
         </h2>
         <p style={{ color: '#6b7280', margin: 0 }}>
-          {programa?.nombre || 'Programa'} · {aprendices.length} aprendiz(ces) registrado(s)
+          {programa?.nombre || 'Programa'} · {aprendices.length - totalDesactivados} activo(s) ·{' '}
+          {totalDesactivados} desactivado(s)
+          {ficha && ficha.is_active === false && (
+            <strong style={{ color: '#dc2626', marginLeft: '8px' }}>(Ficha inactiva)</strong>
+          )}
         </p>
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '15px' }}>
+        {[
+          { key: 'activos', label: 'Activos' },
+          { key: 'desactivados', label: `Desactivados (${totalDesactivados})` },
+          { key: 'todos', label: 'Todos' },
+        ].map((op) => (
+          <button
+            key={op.key}
+            onClick={() => setFiltroEstado(op.key)}
+            style={{
+              background: filtroEstado === op.key ? '#3ca203' : 'white',
+              color: filtroEstado === op.key ? 'white' : '#374151',
+              border: '1px solid #d1d5db',
+              padding: '8px 16px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              fontWeight: 500,
+            }}
+          >
+            {op.label}
+          </button>
+        ))}
+        <input
+          type="text"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por nombre, correo o documento..."
+          style={{ flex: 1, minWidth: '220px', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '8px' }}
+        />
       </div>
 
       <div
@@ -114,12 +162,12 @@ const AprendicesFicha = () => {
           border: '1px solid #e5e7eb',
         }}
       >
-        {aprendices.length === 0 ? (
+        {aprendicesFiltrados.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px', color: '#6b7280' }}>
             <i className="fas fa-info-circle" style={{ fontSize: '32px', color: '#9ca3af' }}></i>
-            <h3 style={{ color: '#6b7280', margin: '10px 0 5px 0' }}>No hay aprendices registrados</h3>
+            <h3 style={{ color: '#6b7280', margin: '10px 0 5px 0' }}>No hay aprendices para mostrar</h3>
             <p style={{ color: '#9ca3af', margin: 0 }}>
-              Esta ficha no tiene aprendices asignados todavía.
+              No se encontraron aprendices con el filtro o la búsqueda seleccionados.
             </p>
           </div>
         ) : (
@@ -143,10 +191,11 @@ const AprendicesFicha = () => {
                   <th style={{ padding: '12px 10px' }}>Empresa</th>
                   <th style={{ padding: '12px 10px' }}>ARL</th>
                   <th style={{ padding: '12px 10px' }}>Estado</th>
+                  <th style={{ padding: '12px 10px', textAlign: 'center' }}>Proceso</th>
                 </tr>
               </thead>
               <tbody>
-                {aprendices.map((ap, index) => (
+                {aprendicesFiltrados.map((ap, index) => (
                   <tr key={ap.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '12px 10px', color: '#6b7280' }}>{index + 1}</td>
                     <td style={{ padding: '12px 10px', fontWeight: '500' }}>
@@ -176,6 +225,30 @@ const AprendicesFicha = () => {
                       >
                         {ap.estado || 'ACTIVO'}
                       </span>
+                      {ap.desactivado && (
+                        <span
+                          style={{
+                            marginLeft: '6px',
+                            background: '#f3f4f6',
+                            color: '#6b7280',
+                            padding: '4px 10px',
+                            borderRadius: '12px',
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                          }}
+                        >
+                          DESACTIVADO
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px 10px', textAlign: 'center' }}>
+                      <button
+                        onClick={() => navigate(`/coordinador/proceso/${ap.id}`)}
+                        title="Checklist, avance y medidas formativas"
+                        style={{ background: '#e0f2fe', color: '#0369a1', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}
+                      >
+                        <i className="fas fa-clipboard-check" /> Gestionar
+                      </button>
                     </td>
                   </tr>
                 ))}
