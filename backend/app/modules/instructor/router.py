@@ -902,6 +902,7 @@ def bitacoras_del_instructor(
         WHERE p.instructor_id = :instructor_id
           AND p.is_active = true
           AND b.is_active = true
+          AND b.estado::text <> 'BORRADOR'
         ORDER BY f.numero_ficha, u.nombre, b.periodo_reportado
     """)
     rows = db.execute(query, {"instructor_id": instructor_id}).mappings().all()

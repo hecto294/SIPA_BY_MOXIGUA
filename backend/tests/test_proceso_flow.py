@@ -74,6 +74,7 @@ def test_flujo_completo_proceso(client, auth_headers, db_session, seed_usuarios)
             "periodo_reportado": "2024-08",
             "titulo": "Primera bitácora",
             "contenido": "Contenido de prueba suficiente longitud",
+            "enviar": True,
         }
     )
     assert response.status_code == status.HTTP_201_CREATED, f"Creación bitácora: {response.text}"
