@@ -131,6 +131,18 @@ def test_restablecer_rechaza_password_debil(client, seed_usuarios, correo_mock):
     assert r.status_code == 422
 
 
+def test_mensaje_de_password_debil_se_lee_bien(client, seed_usuarios, correo_mock):
+    """DEF-08: los mensajes de la política de contraseñas salían con tildes dañadas."""
+    client.post("/auth/recuperar-password", json={"email": "aprendiz@test.com"})
+    r = client.post("/auth/restablecer-password", json={
+        "email": "aprendiz@test.com", "codigo": CODIGO, "nueva_password": "Sinsimbolo1",
+    })
+    assert r.status_code == 422
+    mensaje = r.json()["detail"][0]["msg"]
+    assert "contraseña" in mensaje and "carácter especial" in mensaje
+    assert "Ã" not in mensaje
+
+
 # ---------------------------------------------------------------- perfil y cambio de contraseña
 
 def test_me_devuelve_el_usuario(client, auth_headers):
