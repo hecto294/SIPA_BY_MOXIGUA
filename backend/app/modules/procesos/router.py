@@ -19,7 +19,6 @@ from app.models import (
     ModalidadEP,
     Empresa,
     CoordinadorEmpresa,
-    ProcesoEtapaProductiva,
     EstadoProceso,
     EstadoSofia,
     TipoNovedad,

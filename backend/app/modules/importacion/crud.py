@@ -418,7 +418,7 @@ def _importar_alternativas(
                 ).first()
 
                 if not proceso:
-                    raise ValueError(f"El aprendiz no tiene proceso activo")
+                    raise ValueError("El aprendiz no tiene proceso activo")
 
                 # 4. Actualizar la modalidad
                 proceso.modalidad_id = modalidad.id

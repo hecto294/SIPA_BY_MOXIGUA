@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 from pathlib import Path
-from urllib.parse import urlparse
 from fastapi import status, Query
 from sqlalchemy.orm import Session
 from typing import Optional, List

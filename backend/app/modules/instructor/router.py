@@ -5,7 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -1204,7 +1204,7 @@ def get_eventos_instructor(
                 "ficha": "Varias",
                 "estado": "Programada"
             })
-    except Exception as e:
+    except Exception:
         # Si el modelo Charla no existe o falla, ignoramos sin romper
         pass
 

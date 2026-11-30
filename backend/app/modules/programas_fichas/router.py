@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
 from app.core.constants import Roles, RolesPermisos
-from app.models import Usuario, EstadoAsignacion, ProcesoEtapaProductiva
+from app.models import Usuario, EstadoAsignacion
 from app.modules.programas_fichas import crud, schemas
 
 router = APIRouter(tags=["programas", "fichas", "asignaciones"])
