@@ -28,7 +28,7 @@ const VerFichas = () => {
       setLoading(true);
       setError(null);
       const [fichasData, programasData, procesosData] = await Promise.all([
-        fichaService.getFichas().catch(() => []),
+        fichaService.getFichas({ solo_activas: false, limit: 200 }).catch(() => []),
         fichaService.getProgramas().catch(() => []),
         procesoService.getProcesos().catch(() => []),
       ]);

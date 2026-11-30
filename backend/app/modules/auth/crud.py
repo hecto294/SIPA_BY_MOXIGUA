@@ -100,6 +100,10 @@ def _send_code_email(to_email: str, nombre: str, code: str) -> None:
         send_email(to_email, "Código de recuperación - SIPA", html, text_plain)
     except Exception:
         logger.exception("No se pudo enviar el correo de recuperación")
+        if os.getenv("ENVIRONMENT") == "development":
+            # En desarrollo el código ya se imprimió en los logs del backend:
+            # se deja continuar el flujo aunque no haya servidor de correo.
+            return
         raise HTTPException(
             status_code=503,
             detail="No se pudo enviar el correo. Intenta de nuevo en unos minutos.",

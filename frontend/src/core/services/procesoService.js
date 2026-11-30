@@ -75,6 +75,30 @@ export const procesoService = {
     );
   },
 
+  // RF-07: Avance del proceso (momentos completados / 3)
+  getAvance: async (procesoId) => {
+    return await apiClient.get(`/procesos/${procesoId}/avance`);
+  },
+
+  // ============ CHECKLIST: alias usados por la pantalla Gestión del proceso ============
+  crearItemChecklist: async (procesoId, data) => {
+    return await apiClient.post(`/procesos/${procesoId}/checklist`, data);
+  },
+  actualizarItemChecklist: async (itemId, data) => {
+    return await apiClient.put(`/procesos/checklist/${itemId}`, data);
+  },
+  eliminarItemChecklist: async (itemId) => {
+    return await apiClient.delete(`/procesos/checklist/${itemId}`);
+  },
+
+  // ============ MEDIDAS FORMATIVAS Y CORREOS DE DESERCIÓN ============
+  getMedidasFormativas: async (procesoId) => {
+    return await apiClient.get(`/procesos/${procesoId}/medidas-formativas`);
+  },
+  guardarMedidasFormativas: async (procesoId, data) => {
+    return await apiClient.put(`/procesos/${procesoId}/medidas-formativas`, data);
+  },
+
   // RF-050: Registrar evaluacion final (notas y estado SOFIA)
   registrarEvaluacionFinal: async (procesoId, data) => {
     return await apiClient.patch(`/procesos/${procesoId}/evaluacion`, data);

@@ -40,9 +40,15 @@ def obtener_centro(
 def crear_centro(
     data: CentroFormacionCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_role(Roles.ADMIN)),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR)),
 ):
+    codigo = data.codigo.upper().strip()
+    if not codigo or not data.nombre.strip():
+        raise HTTPException(status_code=400, detail="El código y el nombre son obligatorios")
+    if crud.existe_codigo(db, codigo):
+        raise HTTPException(status_code=400, detail=f"Ya existe un centro con el código {codigo}")
     try:
         return crud.crear_centro(db, data.model_dump())
     except Exception as e:
+        db.rollback()
         raise HTTPException(status_code=400, detail=str(e))

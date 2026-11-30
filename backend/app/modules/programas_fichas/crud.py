@@ -112,16 +112,15 @@ def soft_delete_ficha(db: Session, ficha: Ficha) -> Ficha:
 
 
 # ================== Aprendices por Ficha ==================
-def get_aprendices_por_ficha(db: Session, ficha_id: int) -> list[ProcesoEtapaProductiva]:
-    """Obtiene todos los procesos (aprendices) activos de una ficha."""
-    return (
-        db.query(ProcesoEtapaProductiva)
-        .filter(
-            ProcesoEtapaProductiva.ficha_id == ficha_id,
-            ProcesoEtapaProductiva.is_active == True
-        )
-        .all()
-    )
+def get_aprendices_por_ficha(
+    db: Session, ficha_id: int, incluir_inactivos: bool = False
+) -> list[ProcesoEtapaProductiva]:
+    """Obtiene los procesos (aprendices) de una ficha.
+    Por defecto solo los activos; con incluir_inactivos=True también los desactivados."""
+    query = db.query(ProcesoEtapaProductiva).filter(ProcesoEtapaProductiva.ficha_id == ficha_id)
+    if not incluir_inactivos:
+        query = query.filter(ProcesoEtapaProductiva.is_active == True)
+    return query.all()
 
 
 # ================== Asignación Instructor-Ficha ==================

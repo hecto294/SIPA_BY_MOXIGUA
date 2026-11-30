@@ -20,6 +20,7 @@ from app.models import (
     Bitacora,
 )
 from app.modules.reportes import crud, schemas
+from app.modules.procesos.crud import calcular_avance_proceso
 
 router = APIRouter(prefix="/reportes", tags=["Reportes"])
 
@@ -126,7 +127,11 @@ def reporte_fichas_json(
             "aprendices": len(procesos),
             "fecha_inicio": ficha.fecha_inicio.isoformat() if ficha.fecha_inicio else None,
             "fecha_fin": ficha.fecha_fin.isoformat() if ficha.fecha_fin else None,
-            "avance": 0,
+            # Promedio del avance (momentos completados / 3) de los aprendices de la ficha
+            "avance": (
+                round(sum(calcular_avance_proceso(db, p.id)["avance"] for p in procesos) / len(procesos), 0)
+                if procesos else 0
+            ),
         })
 
     return resultado

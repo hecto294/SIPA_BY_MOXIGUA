@@ -20,9 +20,19 @@ export const seguimientoService = {
     return await apiClient.post('/seguimientos', data);
   },
 
+  // Detalle de una reunión
+  getReunionById: async (id) => {
+    return await apiClient.get(`/seguimientos/${id}`);
+  },
+
   // Actualizar reunión
   updateReunion: async (id, data) => {
     return await apiClient.put(`/seguimientos/${id}`, data);
+  },
+
+  // Eliminar reunión (borrado lógico)
+  deleteReunion: async (id) => {
+    return await apiClient.delete(`/seguimientos/${id}`);
   },
 };
 

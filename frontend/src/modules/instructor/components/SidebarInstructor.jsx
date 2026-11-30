@@ -17,6 +17,7 @@ const SidebarInstructor = ({ setActivePage }) => {
     if (path.includes('/charlas-programadas')) return 'charlas-programadas';
     if (path.includes('/historial-charlas')) return 'historial-charlas';
     if (path.includes('/seleccion-alternativa')) return 'seleccion-alternativa';
+    if (path.includes('/seguimiento')) return 'seguimientos';
     if (path.includes('/momentos')) return 'momentos';
     if (path.includes('/bitacora')) return 'bitacora';
     if (path.includes('/certificaciones')) return 'certificaciones';
@@ -88,6 +89,7 @@ const SidebarInstructor = ({ setActivePage }) => {
           {openMenu === 'seguimiento' && (
             <ul className="submenu">
               <li className={activeItem === 'momentos' ? 'active' : ''} onClick={() => handleNavigation('momentos', '/instructor/momentos')}>Seguimiento por momentos</li>
+              <li className={activeItem === 'seguimientos' ? 'active' : ''} onClick={() => handleNavigation('seguimientos', '/instructor/seguimientos')}>Reuniones de seguimiento</li>
               <li className={activeItem === 'bitacora' ? 'active' : ''} onClick={() => handleNavigation('bitacora', '/instructor/bitacora')}>Bitácora</li>
               <li className={activeItem === 'certificaciones' ? 'active' : ''} onClick={() => handleNavigation('certificaciones', '/instructor/certificaciones')}>Certificaciones</li>
             </ul>

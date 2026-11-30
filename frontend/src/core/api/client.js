@@ -46,17 +46,21 @@ const handleResponse = async (response) => {
   return response.json();
 };
 
-const getHeaders = (customHeaders = {}) => {
+const getHeaders = (customHeaders = {}, isFormData = false) => {
   const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
     ...customHeaders,
   };
+  // Con FormData el navegador pone el Content-Type (con el boundary) por sí solo
+  if (isFormData) delete headers['Content-Type'];
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
 };
+
+const esFormData = (data) => typeof FormData !== 'undefined' && data instanceof FormData;
 
 const buildUrl = (endpoint, params) => {
   let url = `${API_BASE_URL}${endpoint}`;
@@ -83,8 +87,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'POST',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },
@@ -93,8 +97,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'PUT',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },
@@ -103,8 +107,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'PATCH',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },

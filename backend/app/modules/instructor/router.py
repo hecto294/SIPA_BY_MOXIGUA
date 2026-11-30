@@ -11,6 +11,8 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.constants import Roles
 from app.models import Usuario, Empresa
+from app.modules.procesos.crud import calcular_avance_proceso
+from app.modules.bitacoras.router import calcular_bimestre
 from app.modules.instructor.schemas import (
     InstructorEmpresaOut,
     InstructorEmpresaCreate,
@@ -610,12 +612,15 @@ def seleccion_alternativa_instructor(
                 "estado": r["estado"],
             }
 
+        avance = calcular_avance_proceso(db, r["proceso_id"])
         fichas[fid]["aprendices"].append({
             "proceso_id": r["proceso_id"],
             "aprendiz_id": r["aprendiz_id"],
             "nombre": r["nombre"],
             "alternativa": r["alternativa"],
             "empresa": empresa,
+            "avance": avance["avance"],
+            "momentos_completados": avance["momentos_completados"],
         })
         fichas[fid]["total_aprendices"] += 1
 
@@ -644,11 +649,15 @@ def asignar_alternativa(
 ):
     """Asigna modalidad, empresa y fechas a un proceso."""
     existe = db.execute(
-        text("SELECT id FROM etapa_productiva.procesos_etapa_productiva WHERE id = :id"),
+        text("SELECT id, instructor_id FROM etapa_productiva.procesos_etapa_productiva WHERE id = :id"),
         {"id": proceso_id},
     ).mappings().first()
     if not existe:
         raise HTTPException(status_code=404, detail="Proceso no encontrado")
+    if current_user.rol_id == Roles.INSTRUCTOR and existe["instructor_id"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Este aprendiz no pertenece a sus fichas")
+    if current_user.rol_id == Roles.APRENDIZ:
+        raise HTTPException(status_code=403, detail="No autorizado")
 
     updates = ["modalidad_id = :modalidad_id"]
     params = {"id": proceso_id, "modalidad_id": data.modalidad_id}
@@ -714,6 +723,27 @@ def crear_proceso_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    if current_user.rol_id == Roles.APRENDIZ:
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    # El instructor solo crea procesos a su nombre y en fichas propias
+    instructor_id = data.instructor_id
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        instructor_id = current_user.id
+        ficha_propia = db.execute(
+            text("""
+                SELECT 1 FROM etapa_productiva.asignaciones_instructor_ficha
+                WHERE ficha_id = :ficha_id AND instructor_id = :instructor_id
+                UNION
+                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
+                WHERE ficha_id = :ficha_id AND instructor_id = :instructor_id
+                LIMIT 1
+            """),
+            {"ficha_id": data.ficha_id, "instructor_id": instructor_id},
+        ).first()
+        if not ficha_propia:
+            raise HTTPException(status_code=403, detail="Solo puede crear procesos en sus propias fichas")
+
     aprendiz = db.execute(
         text("SELECT id FROM etapa_productiva.usuarios WHERE id = :id AND rol_id = 4 AND is_active = true"),
         {"id": data.aprendiz_id},
@@ -753,7 +783,7 @@ def crear_proceso_instructor(
                 "ficha_id": data.ficha_id,
                 "modalidad_id": data.modalidad_id,
                 "empresa_id": data.empresa_id,
-                "instructor_id": data.instructor_id,
+                "instructor_id": instructor_id,
                 "fecha_inicio": data.fecha_inicio,
                 "fecha_fin": data.fecha_fin,
             },
@@ -862,7 +892,8 @@ def bitacoras_del_instructor(
             u.documento_identidad AS aprendiz_documento,
             f.id AS ficha_id,
             f.numero_ficha,
-            pf.nombre AS programa
+            pf.nombre AS programa,
+            p.fecha_inicio AS proceso_fecha_inicio
         FROM etapa_productiva.bitacoras b
         JOIN etapa_productiva.procesos_etapa_productiva p ON p.id = b.proceso_id
         JOIN etapa_productiva.usuarios u ON u.id = p.aprendiz_id
@@ -896,19 +927,10 @@ def bitacoras_del_instructor(
                 "bitacoras": {},
             }
 
-        periodo = r["periodo_reportado"]
-        try:
-            mes = int(periodo.split("-")[1])
-            if mes <= 4:
-                bimestre_key = "bimestre1"
-            elif mes <= 8:
-                bimestre_key = "bimestre2"
-            elif mes <= 10:
-                bimestre_key = "bimestre3"
-            else:
-                bimestre_key = "bimestre4"
-        except Exception:
-            bimestre_key = "bimestre1"
+        # Bimestre contado desde el inicio del proceso (meses 1-2, 3-4, 5-6)
+        bimestre_key = "bimestre" + str(
+            calcular_bimestre(r["periodo_reportado"], r.get("proceso_fecha_inicio"))
+        )
 
         if bimestre_key not in fichas[fid]["aprendices"][aid]["bitacoras"]:
             fichas[fid]["aprendices"][aid]["bitacoras"][bimestre_key] = []
@@ -939,7 +961,7 @@ def bitacoras_del_instructor(
             "id": r["bitacora_id"],
             "numero_bitacora": r["numero_bitacora"],
             "periodo_reportado": r["periodo_reportado"],
-            "fecha": periodo,
+            "fecha": r["periodo_reportado"],
             "titulo": r["titulo"],
             "descripcion": r["titulo"],
             "contenido": r["contenido"],

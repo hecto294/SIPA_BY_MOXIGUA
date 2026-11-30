@@ -1,4 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+import os
+import uuid
+from datetime import date, datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 from pathlib import Path
 from urllib.parse import urlparse
@@ -9,12 +14,40 @@ from typing import Optional, List
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role, require_aprendiz
 from app.core.constants import Roles
+from app.core.config import settings
+from app.core.file_validation import validate_upload_file
 from app.models import (
     Usuario, Bitacora, ProcesoEtapaProductiva, Ficha,
     BitacoraEvidencia, EvidenciaArchivo,
 )
 
 router = APIRouter(prefix="/bitacoras", tags=["Bitácoras"])
+
+
+# ============================================================
+# HELPER: Bimestre de una bitácora
+# ============================================================
+MAX_BIMESTRES = 3  # La etapa productiva dura 6 meses = 3 bimestres
+
+
+def calcular_bimestre(periodo_reportado: Optional[str], fecha_inicio_proceso: Optional[date]) -> int:
+    """
+    Bimestre (1..3) de una bitácora, contado desde el inicio del proceso:
+    meses 1-2 del proceso = bimestre 1, meses 3-4 = bimestre 2, meses 5-6 = bimestre 3.
+    Si el proceso no tiene fecha de inicio se usa el bimestre del calendario.
+    """
+    try:
+        anio, mes = (int(x) for x in (periodo_reportado or "").split("-")[:2])
+    except Exception:
+        return 1
+
+    if fecha_inicio_proceso:
+        meses_transcurridos = (anio - fecha_inicio_proceso.year) * 12 + (mes - fecha_inicio_proceso.month)
+        bimestre = meses_transcurridos // 2 + 1
+    else:
+        bimestre = (mes - 1) // 2 + 1
+
+    return max(1, min(bimestre, MAX_BIMESTRES))
 
 
 # ============================================================
@@ -50,13 +83,8 @@ def _serializar_bitacora(b: Bitacora, db: Session) -> dict:
                 "tipo": archivo.mime_type or "application/pdf",
             })
 
-    # Bimestre (1, 2, 3) según el mes del periodo_reportado
-    periodo = b.periodo_reportado or ""
-    try:
-        mes = int(periodo.split("-")[1]) if "-" in periodo else 1
-    except Exception:
-        mes = 1
-    bimestre = 1 if mes <= 4 else (2 if mes <= 8 else 3)
+    # Bimestre (1, 2, 3) contado desde el inicio del proceso
+    bimestre = calcular_bimestre(b.periodo_reportado, proceso.fecha_inicio if proceso else None)
 
     estado_val = b.estado.value if hasattr(b.estado, "value") else str(b.estado)
 
@@ -274,45 +302,126 @@ def get_evidencias_bitacora(
 # CRUD
 # ============================================================
 
+class BitacoraCreate(BaseModel):
+    titulo: str = Field(..., min_length=3, max_length=200)
+    contenido: str = Field(..., min_length=5)
+    periodo_reportado: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}$", description="AAAA-MM")
+    enviar: bool = False  # False = queda en BORRADOR
+
+
+class BitacoraUpdate(BaseModel):
+    titulo: Optional[str] = Field(None, min_length=3, max_length=200)
+    contenido: Optional[str] = Field(None, min_length=5)
+    periodo_reportado: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}$")
+    enviar: bool = False  # True = pasa de BORRADOR / CON_OBSERVACIONES a ENVIADA
+
+
+ESTADOS_EDITABLES = {"BORRADOR", "CON_OBSERVACIONES"}
+
+
+def _estado_str(bitacora: Bitacora) -> str:
+    return bitacora.estado.value if hasattr(bitacora.estado, "value") else str(bitacora.estado)
+
+
+def _bitacora_del_aprendiz(db: Session, bitacora_id: int, aprendiz: Usuario) -> Bitacora:
+    bitacora = (
+        db.query(Bitacora)
+        .join(ProcesoEtapaProductiva, ProcesoEtapaProductiva.id == Bitacora.proceso_id)
+        .filter(Bitacora.id == bitacora_id, Bitacora.is_active == True)
+        .first()
+    )
+    if not bitacora:
+        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
+    if bitacora.proceso.aprendiz_id != aprendiz.id:
+        raise HTTPException(status_code=403, detail="Esta bitácora no es tuya")
+    return bitacora
+
+
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_bitacora(
+    data: BitacoraCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_aprendiz),
 ):
+    """Crea una bitácora del aprendiz. Por defecto queda en BORRADOR para seguir editándola."""
     proceso = db.query(ProcesoEtapaProductiva).filter(
         ProcesoEtapaProductiva.aprendiz_id == current_user.id,
         ProcesoEtapaProductiva.estado == "ACTIVO",
+        ProcesoEtapaProductiva.is_active == True,
     ).first()
     if not proceso:
         raise HTTPException(status_code=400, detail="No tienes un proceso activo")
 
+    # Siguiente número (incluye las eliminadas: hay restricción única proceso + número)
+    ultimo = (
+        db.query(Bitacora.numero_bitacora)
+        .filter(Bitacora.proceso_id == proceso.id)
+        .order_by(Bitacora.numero_bitacora.desc())
+        .first()
+    )
+    numero = (ultimo[0] if ultimo else 0) + 1
+
     bitacora = Bitacora(
         proceso_id=proceso.id,
-        numero_bitacora=1,
-        periodo_reportado="2024-01",
-        titulo="Bitácora de prueba",
-        contenido="Contenido de prueba",
-        estado="BORRADOR",
+        numero_bitacora=numero,
+        periodo_reportado=data.periodo_reportado or date.today().strftime("%Y-%m"),
+        titulo=data.titulo.strip(),
+        contenido=data.contenido.strip(),
+        estado="ENVIADA" if data.enviar else "BORRADOR",
+        fecha_envio=datetime.now(timezone.utc) if data.enviar else None,
+        is_active=True,
     )
     db.add(bitacora)
     db.commit()
     db.refresh(bitacora)
-    return bitacora
+    return _serializar_bitacora(bitacora, db)
 
 
 @router.put("/{bitacora_id}")
 def update_bitacora(
     bitacora_id: int,
+    data: BitacoraUpdate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_aprendiz),
 ):
-    bitacora = db.query(Bitacora).filter(Bitacora.id == bitacora_id).first()
-    if not bitacora:
-        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
-    bitacora.titulo = "Bitácora actualizada"
+    """Edita una bitácora en BORRADOR (o CON_OBSERVACIONES) y opcionalmente la envía."""
+    bitacora = _bitacora_del_aprendiz(db, bitacora_id, current_user)
+    if _estado_str(bitacora) not in ESTADOS_EDITABLES:
+        raise HTTPException(
+            status_code=400,
+            detail="Solo puedes editar bitácoras en borrador o con observaciones",
+        )
+
+    if data.titulo is not None:
+        bitacora.titulo = data.titulo.strip()
+    if data.contenido is not None:
+        bitacora.contenido = data.contenido.strip()
+    if data.periodo_reportado is not None:
+        bitacora.periodo_reportado = data.periodo_reportado
+    if data.enviar:
+        bitacora.estado = "ENVIADA"
+        bitacora.fecha_envio = datetime.now(timezone.utc)
+
     db.commit()
     db.refresh(bitacora)
-    return bitacora
+    return _serializar_bitacora(bitacora, db)
+
+
+@router.post("/{bitacora_id}/enviar")
+def enviar_bitacora(
+    bitacora_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_aprendiz),
+):
+    """Envía al instructor una bitácora en BORRADOR o CON_OBSERVACIONES (pasa a ENVIADA)."""
+    bitacora = _bitacora_del_aprendiz(db, bitacora_id, current_user)
+    if _estado_str(bitacora) not in ESTADOS_EDITABLES:
+        raise HTTPException(status_code=400, detail="Esta bitácora ya fue enviada")
+    bitacora.estado = "ENVIADA"
+    bitacora.fecha_envio = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(bitacora)
+    return _serializar_bitacora(bitacora, db)
 
 
 @router.delete("/{bitacora_id}")
@@ -321,15 +430,65 @@ def delete_bitacora(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_aprendiz),
 ):
-    bitacora = db.query(Bitacora).filter(Bitacora.id == bitacora_id).first()
-    if not bitacora:
-        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
+    """El aprendiz solo puede eliminar sus bitácoras en borrador."""
+    bitacora = _bitacora_del_aprendiz(db, bitacora_id, current_user)
+    if _estado_str(bitacora) != "BORRADOR":
+        raise HTTPException(status_code=400, detail="Solo puedes eliminar bitácoras en borrador")
     bitacora.is_active = False
+    bitacora.deleted_at = datetime.now(timezone.utc)
     db.commit()
     return {"message": "Bitácora eliminada exitosamente"}
 
 
+@router.post("/{bitacora_id}/evidencias", status_code=status.HTTP_201_CREATED)
+async def subir_evidencias_pdf(
+    bitacora_id: int,
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_aprendiz),
+):
+    """Adjunta evidencias en PDF a una bitácora del aprendiz."""
+    bitacora = _bitacora_del_aprendiz(db, bitacora_id, current_user)
+    if _estado_str(bitacora) not in ESTADOS_EDITABLES:
+        raise HTTPException(status_code=400, detail="La bitácora ya fue enviada; no se pueden agregar evidencias")
 
+    carpeta = Path(settings.UPLOAD_DIR) / "bitacoras" / str(bitacora.id)
+    carpeta.mkdir(parents=True, exist_ok=True)
+
+    # Primero se validan todos; si uno falla no se guarda ninguno
+    leidos = []
+    for f in files:
+        validate_upload_file(
+            f,
+            max_size_mb=settings.MAX_UPLOAD_SIZE_MB,
+            allowed_mime_types={"application/pdf"},
+            allowed_extensions={".pdf"},
+        )
+        contenido = await f.read()
+        if not contenido.startswith(b"%PDF"):
+            raise HTTPException(status_code=400, detail=f"{f.filename} no es un PDF válido")
+        leidos.append((f, contenido))
+
+    guardadas = []
+    for f, contenido in leidos:
+        destino = carpeta / f"{uuid.uuid4().hex}.pdf"
+        destino.write_bytes(contenido)
+
+        evidencia = EvidenciaArchivo(
+            nombre_archivo=os.path.basename(f.filename or "evidencia.pdf"),
+            ruta_objeto=str(destino),
+            mime_type="application/pdf",
+            tamano_bytes=len(contenido),
+            tipo_documento="Evidencia bitácora",
+            uploaded_by=current_user.id,
+        )
+        db.add(evidencia)
+        db.flush()
+        db.add(BitacoraEvidencia(bitacora_id=bitacora.id, evidencia_archivo_id=evidencia.id, is_active=True))
+        guardadas.append({"id": evidencia.id, "nombre": evidencia.nombre_archivo})
+
+    db.commit()
+    return {"message": f"{len(guardadas)} evidencia(s) adjuntada(s)", "evidencias": guardadas}
 
 
 @router.get("/evidencias/{evidencia_id}/descargar")

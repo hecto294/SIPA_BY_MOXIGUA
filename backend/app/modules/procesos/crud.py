@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     ProcesoEtapaProductiva,
     ChecklistDocumentoProceso,
+    MedidasFormativasProceso,
     ReunionSeguimiento,
     EstadoProceso,
     EstadoSofia,
@@ -214,3 +215,25 @@ def calcular_avance_proceso(db: Session, proceso_id: int) -> dict:
         "momentos_completados": completados,
         "total_momentos": 3,
     }
+
+# ================== Medidas formativas ==================
+def get_medidas_formativas(db: Session, proceso_id: int) -> Optional[MedidasFormativasProceso]:
+    return db.query(MedidasFormativasProceso).filter(
+        MedidasFormativasProceso.proceso_id == proceso_id
+    ).first()
+
+
+def guardar_medidas_formativas(db: Session, proceso_id: int, data: dict) -> MedidasFormativasProceso:
+    """Crea o actualiza (upsert) el registro único de medidas formativas del proceso."""
+    medidas = get_medidas_formativas(db, proceso_id)
+    if not medidas:
+        medidas = MedidasFormativasProceso(proceso_id=proceso_id, is_active=True)
+        db.add(medidas)
+    for key, value in data.items():
+        if hasattr(value, "value"):
+            value = value.value
+        setattr(medidas, key, value)
+    medidas.is_active = True
+    db.commit()
+    db.refresh(medidas)
+    return medidas

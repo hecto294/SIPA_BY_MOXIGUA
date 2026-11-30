@@ -136,6 +136,10 @@ class UsuarioOut(BaseModel):
     preferencias_ui: Optional[dict] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    deleted_at: Optional[datetime] = None
+    motivo_inactivacion: Optional[str] = None
+    fecha_inactivacion: Optional[datetime] = None
+    motivo_eliminacion: Optional[str] = None
 
     @field_validator("preferencias_ui", mode="before")
     @classmethod
@@ -231,3 +235,7 @@ class RegistrarAprendizResponse(BaseModel):
     ficha_numero: Optional[str] = None
     jornada: Optional[str] = None
     message: str = "Aprendiz registrado y proceso creado correctamente"
+
+
+class MotivoCambioEstado(BaseModel):
+    motivo: str = Field(..., min_length=10, max_length=500)

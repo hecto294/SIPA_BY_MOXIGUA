@@ -27,9 +27,10 @@ export const fichaService = {
 
   // ============ APRENDICES POR FICHA ============
   // Usa el endpoint del backend: GET /fichas/{id}/aprendices
-  getAprendicesByFicha: async (idFicha) => {
+  // params opcionales: { incluir_inactivos: true, search: 'texto' }
+  getAprendicesByFicha: async (idFicha, params = {}) => {
     try {
-      const response = await apiClient.get(`/fichas/${idFicha}/aprendices`);
+      const response = await apiClient.get(`/fichas/${idFicha}/aprendices`, { params });
       return response;
     } catch (error) {
       console.error('Error al obtener aprendices de la ficha:', error);
