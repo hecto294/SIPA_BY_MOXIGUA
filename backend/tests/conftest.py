@@ -2,7 +2,8 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.core.database import Base, get_db
@@ -11,42 +12,66 @@ from app.main import app
 from app.models import Rol, Usuario
 
 # ============================================================
-# CONFIGURACIÓN DE LA BASE DE DATOS DE PRUEBAS
+# BASE DE DATOS DE PRUEBAS (separada de la de desarrollo)
 # ============================================================
-# Usamos tu contraseña real (1234) y la base de datos sipa_db
+# Por defecto se usa la base "sipa_test" en el mismo servidor PostgreSQL.
+# Se puede cambiar con la variable de entorno TEST_DATABASE_URL.
+# La base se crea sola si no existe. Ver docs/pruebas/plan-de-pruebas.md
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg2://postgres:1234@localhost:5432/sipa_db?options=-c%20search_path=etapa_productiva"
+    "postgresql+psycopg2://postgres:1234@localhost:5432/sipa_test"
+    "?options=-c%20search_path=etapa_productiva",
 )
 
 engine = create_engine(TEST_DATABASE_URL, poolclass=NullPool)
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def _crear_base_si_no_existe():
+    """Crea la base de pruebas conectándose a la base 'postgres' del mismo servidor."""
+    url = make_url(TEST_DATABASE_URL)
+    admin = create_engine(url.set(database="postgres", query={}), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            existe = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": url.database}
+            ).first()
+            if not existe:
+                conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    finally:
+        admin.dispose()
 
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
-    """Crea el esquema y las tablas antes de la sesión de pruebas."""
+    """Crea la base, el esquema y las tablas una vez por sesión de pruebas."""
     try:
+        _crear_base_si_no_existe()
         with engine.begin() as conn:
             conn.execute(text("CREATE SCHEMA IF NOT EXISTS etapa_productiva"))
         Base.metadata.create_all(bind=engine)
     except Exception as e:
-        print(f"\n⚠️ Advertencia: No se pudo conectar o crear las tablas en la BD de pruebas: {e}")
-        print("Los tests unitarios que no usan BD seguirán funcionando.\n")
-    
+        print(f"\n⚠️ No se pudo preparar la BD de pruebas ({TEST_DATABASE_URL}): {e}")
+        print("Los tests que no usan BD seguirán funcionando.\n")
     yield
-    # Limpieza opcional (descomentar si quieres borrar las tablas al final)
-    # engine.dispose()
+    engine.dispose()
 
 
 @pytest.fixture()
 def db_session():
-    """Provee una sesión de base de datos para una prueba."""
-    session = TestingSessionLocal()
+    """
+    Sesión aislada por prueba: todo lo que la prueba (o la API) guarde con commit()
+    queda dentro de una transacción externa que se deshace al terminar.
+    Así ninguna prueba deja datos que afecten a otra.
+    """
+    connection = engine.connect()
+    transaccion = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
         yield session
     finally:
         session.close()
+        transaccion.rollback()
+        connection.close()
 
 
 @pytest.fixture()
