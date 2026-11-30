@@ -1,0 +1,166 @@
+newman
+
+SIPA API - Pruebas T6
+
+❏ 01 Salud
+↳ CP-API-01 Health check
+  GET http://localhost:8010/health [200 OK, 258B, 22ms]
+  ✓  Status 200
+  ✓  status ok
+
+❏ 02 Autenticación
+↳ CP-API-02 Login admin (positivo)
+  POST http://localhost:8010/auth/login [200 OK, 663B, 303ms]
+  ✓  Status 200
+  ✓  Responde en menos de 2 s
+  ✓  Entrega token JWT
+  ✓  No expone el hash de la contraseña
+
+↳ CP-API-03 Login instructor (positivo)
+  POST http://localhost:8010/auth/login [200 OK, 685B, 303ms]
+  ✓  Status 200
+  ✓  Responde en menos de 2 s
+  ✓  Entrega token JWT
+  ✓  No expone el hash de la contraseña
+
+↳ CP-API-04 Login aprendiz (positivo)
+  POST http://localhost:8010/auth/login [200 OK, 676B, 298ms]
+  ✓  Status 200
+  ✓  Responde en menos de 2 s
+  ✓  Entrega token JWT
+  ✓  No expone el hash de la contraseña
+
+↳ CP-API-05 Login contraseña incorrecta (negativo)
+  POST http://localhost:8010/auth/login [401 Unauthorized, 261B, 296ms]
+  ✓  Status 401
+  ✓  Mensaje: Credenciales incorrectas
+
+↳ CP-API-06 Login correo inexistente (negativo)
+  POST http://localhost:8010/auth/login [401 Unauthorized, 261B, 7ms]
+  ✓  Status 401
+  ✓  Mismo mensaje que contraseña errada (no revela si el correo existe)
+
+↳ CP-API-07 Login correo mal formado (negativo)
+  POST http://localhost:8010/auth/login [422 Unprocessable Content, 454B, 5ms]
+  ✓  Status 422
+
+↳ CP-API-08 /auth/me con token (positivo)
+  GET http://localhost:8010/auth/me [200 OK, 418B, 10ms]
+  ✓  Status 200
+  ✓  Devuelve el usuario autenticado
+
+↳ CP-API-09 /auth/me sin token (negativo)
+  GET http://localhost:8010/auth/me [401 Unauthorized, 280B, 5ms]
+  ✓  Status 401
+
+↳ CP-API-10 /auth/me con token alterado (negativo)
+  GET http://localhost:8010/auth/me [401 Unauthorized, 289B, 8ms]
+  ✓  Status 401
+
+↳ CP-API-11 Cambiar contraseña débil (negativo, regresión DEF-05)
+  POST http://localhost:8010/auth/cambiar-password [422 Unprocessable Content, 395B, 6ms]
+  ✓  Status 422
+
+❏ 03 Usuarios
+↳ CP-API-12 Listar usuarios como admin (positivo)
+  GET http://localhost:8010/usuarios [200 OK, 1.85kB, 10ms]
+  ✓  Status 200
+  ✓  Es una lista con al menos 3 usuarios
+
+↳ CP-API-13 Listar usuarios como aprendiz (negativo, permisos)
+  GET http://localhost:8010/usuarios [403 Forbidden, 278B, 6ms]
+  ✓  Status 403
+
+↳ CP-API-14 Crear aprendiz (positivo)
+  POST http://localhost:8010/usuarios [201 Created, 649B, 308ms]
+  ✓  Status 201
+  ✓  Correo guardado en minúsculas
+
+↳ CP-API-15 Crear usuario con correo repetido (negativo)
+  POST http://localhost:8010/usuarios [400 Bad Request, 264B, 7ms]
+  ✓  Status 400
+  ✓  Mensaje: ya está registrado
+
+↳ CP-API-16 Crear usuario con contraseña débil (negativo)
+  POST http://localhost:8010/usuarios [422 Unprocessable Content, 408B, 5ms]
+  ✓  Status 422
+
+↳ CP-API-17 Crear usuario con tipo de documento inválido (negativo)
+  POST http://localhost:8010/usuarios [422 Unprocessable Content, 402B, 6ms]
+  ✓  Status 422
+
+↳ CP-API-18 Consultar usuario creado (positivo)
+  GET http://localhost:8010/usuarios/5 [200 OK, 644B, 4ms]
+  ✓  Status 200
+  ✓  Id coincide
+
+↳ CP-API-19 Consultar usuario inexistente (negativo)
+  GET http://localhost:8010/usuarios/999999 [404 Not Found, 255B, 5ms]
+  ✓  Status 404
+
+❏ 04 Empresas
+↳ CP-API-20 Crear empresa (positivo)
+  POST http://localhost:8010/empresas [201 Created, 509B, 11ms]
+  ✓  Status 201
+  ✓  Responde en menos de 2 s
+
+↳ CP-API-21 Crear empresa con NIT repetido (negativo)
+  POST http://localhost:8010/empresas [400 Bad Request, 269B, 5ms]
+  ✓  Status 400
+  ✓  Mensaje: NIT
+
+↳ CP-API-22 Crear empresa con NIT muy corto (negativo)
+  POST http://localhost:8010/empresas [422 Unprocessable Content, 380B, 4ms]
+  ✓  Status 422
+
+↳ CP-API-23 Crear empresa como aprendiz (negativo, permisos)
+  POST http://localhost:8010/empresas [403 Forbidden, 278B, 5ms]
+  ✓  Status 403
+
+↳ CP-API-24 Listar empresas (positivo)
+  GET http://localhost:8010/empresas [200 OK, 506B, 5ms]
+  ✓  Status 200
+  ✓  Incluye la empresa creada
+
+↳ CP-API-25 Actualizar empresa (positivo)
+  PUT http://localhost:8010/empresas/1 [200 OK, 504B, 10ms]
+  ✓  Status 200
+  ✓  Teléfono actualizado
+
+↳ CP-API-26 Desactivar empresa (positivo)
+  DELETE http://localhost:8010/empresas/1 [204 No Content, 202B, 12ms]
+  ✓  Status 204
+
+↳ CP-API-27 Desactivar empresa inexistente (negativo)
+  DELETE http://localhost:8010/empresas/999999 [404 Not Found, 255B, 6ms]
+  ✓  Status 404
+
+❏ 05 Dashboards
+↳ CP-API-28 Dashboard instructor (positivo)
+  GET http://localhost:8010/dashboards/instructor [200 OK, 461B, 18ms]
+  ✓  Status 200
+  ✓  Responde en menos de 2 s
+
+↳ CP-API-29 Dashboard instructor como aprendiz (negativo, permisos)
+  GET http://localhost:8010/dashboards/instructor [403 Forbidden, 278B, 7ms]
+  ✓  Status 403
+
+┌─────────────────────────┬───────────────────┬───────────────────┐
+│                         │          executed │            failed │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              iterations │                 1 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│                requests │                29 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│            test-scripts │                29 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│      prerequest-scripts │                 3 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              assertions │                51 │                 0 │
+├─────────────────────────┴───────────────────┴───────────────────┤
+│ total run duration: 2.1s                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ total data received: 6.58kB (approx)                            │
+├─────────────────────────────────────────────────────────────────┤
+│ average response time: 58ms [min: 4ms, max: 308ms, s.d.: 111ms] │
+└─────────────────────────────────────────────────────────────────┘
