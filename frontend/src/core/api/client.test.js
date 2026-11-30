@@ -61,4 +61,38 @@ describe('apiClient', () => {
 
     await expect(apiClient.post('/empresas', {})).rejects.toThrow('El NIT es obligatorio');
   });
+  it('PATCH y PUT con FormData también conservan el cuerpo (RF-081 usa PATCH)', async () => {
+    const formData = new FormData();
+    formData.append('archivo', new Blob(['x']), 'a.pdf');
+    await apiClient.patch('/bitacoras/1/evaluar', formData);
+    await apiClient.put('/empresas/1', { telefono: '1' });
+    expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
+    expect(fetchMock.mock.calls[0][1].body).toBe(formData);
+    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ telefono: '1' }));
+  });
+
+  it('GET arma la query string sin valores nulos y DELETE con 204 devuelve null', async () => {
+    await apiClient.get('/empresas', { params: { activo: true, q: null, skip: undefined } });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/empresas\?activo=true$/);
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(null, { status: 204 })));
+    await expect(apiClient.delete('/empresas/1')).resolves.toBeNull();
+  });
+
+  it('401 con sesión activa limpia el token y redirige al login', async () => {
+    localStorage.setItem('user', '{}');
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('{}', { status: 401 })));
+    const ubicacion = { pathname: '/admin', href: '/admin' };
+    vi.stubGlobal('location', ubicacion);
+    Object.defineProperty(window, 'location', { value: ubicacion, configurable: true, writable: true });
+    await expect(apiClient.get('/auth/me')).resolves.toBeNull();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(ubicacion.href).toBe('/login');
+  });
+
+  it('401 sin sesión (login fallido) lanza el mensaje del servidor', async () => {
+    localStorage.clear();
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Credenciales incorrectas' }), { status: 401 })));
+    await expect(apiClient.post('/auth/login', {})).rejects.toThrow('Credenciales incorrectas');
+  });
 });
