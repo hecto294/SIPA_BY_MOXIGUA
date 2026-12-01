@@ -2,14 +2,14 @@ import os
 import shutil
 from datetime import datetime as dt
 from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from sqlalchemy import text
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from sqlalchemy import text
+from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.constants import Roles
 from app.models import Usuario, Empresa
 from app.modules.instructor.schemas import (
     InstructorEmpresaOut,
@@ -20,6 +20,8 @@ from app.modules.instructor.schemas import (
     InstructorCharlaUpdate,
     InstructorEvidenciaOut,
     InstructorHistorialOut,
+    InstructorEmpresaDetalle,
+    InstructorAprendizAlternativa,
     InstructorFichaAlternativa,
     InstructorAsignarAlternativaIn,
 )
@@ -27,48 +29,30 @@ from app.modules.instructor.schemas import (
 router = APIRouter(prefix="/instructor", tags=["Instructor"])
 
 
+# ============================================================
+# EMPRESAS
+# ============================================================
 @router.get("/empresas/{instructor_id}", response_model=List[InstructorEmpresaOut])
 def empresas_del_instructor(
     instructor_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    """
-    Lista las empresas con las que trabaja el instructor
-    (empresas asociadas a sus procesos activos).
-    """
-    # Permisos: el instructor solo puede ver las suyas
-    if current_user.rol_id == Roles.INSTRUCTOR and current_user.id != instructor_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo puedes consultar las empresas de tu propio usuario",
-        )
-    if current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR):
-        raise HTTPException(status_code=403, detail="No autorizado")
-
     query = text("""
         SELECT 
-            e.id,
-            e.razon_social,
-            e.nit,
-            e.direccion,
-            e.telefono,
-            e.correo_contacto,
-            e.arl,
-            e.is_active,
+            e.id, e.razon_social, e.nit, e.direccion, e.telefono,
+            e.correo_contacto, e.arl, e.is_active,
             COUNT(DISTINCT p.aprendiz_id) AS aprendices_count
         FROM etapa_productiva.procesos_etapa_productiva p
         JOIN etapa_productiva.empresas e ON e.id = p.empresa_id
         WHERE p.instructor_id = :instructor_id
           AND p.is_active = true
-          AND (e.is_active = true OR e.is_active IS NULL)
-          AND (e.deleted_at IS NULL)
+          AND e.is_active = true
         GROUP BY e.id, e.razon_social, e.nit, e.direccion, e.telefono,
                  e.correo_contacto, e.arl, e.is_active
         ORDER BY e.razon_social
     """)
-    rows = db.execute(query, {"instructor_id": instructor_id}).mappings().all()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in db.execute(query, {"instructor_id": instructor_id}).mappings().all()]
 
 
 @router.post("/empresas", response_model=InstructorEmpresaOut, status_code=201)
@@ -77,43 +61,22 @@ def crear_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    """
-    Crea una nueva empresa.
-    Disponible para Instructor, Coordinador y Admin.
-    """
-    if current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR):
-        raise HTTPException(status_code=403, detail="No autorizado para crear empresas")
-
-    existe = db.query(Empresa).filter(
-        Empresa.nit == data.nit,
-        Empresa.is_active == True,
-    ).first()
+    existe = db.query(Empresa).filter(Empresa.nit == data.nit).first()
     if existe:
         raise HTTPException(status_code=400, detail="Ya existe una empresa con ese NIT")
-
     nueva = Empresa(
-        razon_social=data.razon_social,
-        nit=data.nit,
-        direccion=data.direccion,
-        telefono=data.telefono,
-        correo_contacto=str(data.correo_contacto) if data.correo_contacto else None,
-        arl=data.arl,
-        is_active=True,
+        razon_social=data.razon_social, nit=data.nit,
+        direccion=data.direccion, telefono=data.telefono,
+        correo_contacto=data.correo_contacto, arl=data.arl, is_active=True,
     )
     db.add(nueva)
     db.commit()
     db.refresh(nueva)
-
     return {
-        "id": nueva.id,
-        "razon_social": nueva.razon_social,
-        "nit": nueva.nit,
-        "direccion": nueva.direccion,
-        "telefono": nueva.telefono,
-        "correo_contacto": nueva.correo_contacto,
-        "arl": nueva.arl,
-        "is_active": nueva.is_active,
-        "aprendices_count": 0,
+        "id": nueva.id, "razon_social": nueva.razon_social, "nit": nueva.nit,
+        "direccion": nueva.direccion, "telefono": nueva.telefono,
+        "correo_contacto": nueva.correo_contacto, "arl": nueva.arl,
+        "is_active": nueva.is_active, "aprendices_count": 0,
     }
 
 
@@ -124,77 +87,29 @@ def actualizar_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    """
-    Actualiza una empresa.
-    - Instructor: solo si tiene al menos un proceso activo con esa empresa.
-    - Admin / Coordinador: pueden actualizar cualquiera.
-    """
-    empresa = db.query(Empresa).filter(
-        Empresa.id == empresa_id,
-        Empresa.is_active == True,
-    ).first()
+    empresa = db.query(Empresa).filter(Empresa.id == empresa_id).first()
     if not empresa:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
-
-    # Validar permiso del instructor
-    if current_user.rol_id == Roles.INSTRUCTOR:
-        tiene_proceso = db.execute(
-            text("""
-                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
-                WHERE instructor_id = :iid
-                  AND empresa_id = :eid
-                  AND is_active = true
-                LIMIT 1
-            """),
-            {"iid": current_user.id, "eid": empresa_id},
-        ).first()
-        if not tiene_proceso:
-            raise HTTPException(
-                status_code=403,
-                detail="Solo puedes editar empresas con las que trabajas (procesos asignados)",
-            )
-    elif current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR):
-        raise HTTPException(status_code=403, detail="No autorizado")
-
-    # Validar NIT único si se cambia
     if data.nit and data.nit != empresa.nit:
-        existe = db.query(Empresa).filter(
-            Empresa.nit == data.nit,
-            Empresa.id != empresa_id,
-            Empresa.is_active == True,
-        ).first()
+        existe = db.query(Empresa).filter(Empresa.nit == data.nit).first()
         if existe:
             raise HTTPException(status_code=400, detail="Ya existe otra empresa con ese NIT")
-
-    update_data = data.model_dump(exclude_unset=True)
-    for key, value in update_data.items():
-        if key == "correo_contacto" and value is not None:
-            value = str(value)
+    for key, value in data.model_dump(exclude_unset=True).items():
         setattr(empresa, key, value)
-
     db.commit()
     db.refresh(empresa)
-
-    # Contar aprendices actuales
-    count_row = db.execute(
-        text("""
-            SELECT COUNT(DISTINCT aprendiz_id) AS total
-            FROM etapa_productiva.procesos_etapa_productiva
-            WHERE empresa_id = :eid AND is_active = true
-        """),
-        {"eid": empresa_id},
+    count = db.execute(
+        text("""SELECT COUNT(DISTINCT aprendiz_id) AS total
+                FROM etapa_productiva.procesos_etapa_productiva
+                WHERE empresa_id = :empresa_id AND is_active = true"""),
+        {"empresa_id": empresa_id},
     ).mappings().first()
-
     return {
-        "id": empresa.id,
-        "razon_social": empresa.razon_social,
-        "nit": empresa.nit,
-        "direccion": empresa.direccion,
-        "telefono": empresa.telefono,
-        "correo_contacto": empresa.correo_contacto,
-        "arl": empresa.arl,
+        "id": empresa.id, "razon_social": empresa.razon_social, "nit": empresa.nit,
+        "direccion": empresa.direccion, "telefono": empresa.telefono,
+        "correo_contacto": empresa.correo_contacto, "arl": empresa.arl,
         "is_active": empresa.is_active,
-        "aprendices_count": count_row["total"] if count_row else 0,
+        "aprendices_count": count["total"] if count else 0,
     }
 
 
@@ -204,53 +119,16 @@ def eliminar_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    """
-    Soft-delete de una empresa.
-    - Instructor: solo si tiene procesos con esa empresa y no tiene aprendices activos.
-    - Admin / Coordinador: pueden eliminar.
-    """
-    empresa = db.query(Empresa).filter(
-        Empresa.id == empresa_id,
-        Empresa.is_active == True,
-    ).first()
+    empresa = db.query(Empresa).filter(Empresa.id == empresa_id).first()
     if not empresa:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
-
-    if current_user.rol_id == Roles.INSTRUCTOR:
-        tiene_proceso = db.execute(
-            text("""
-                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
-                WHERE instructor_id = :iid
-                  AND empresa_id = :eid
-                  AND is_active = true
-                LIMIT 1
-            """),
-            {"iid": current_user.id, "eid": empresa_id},
-        ).first()
-        if not tiene_proceso:
-            raise HTTPException(
-                status_code=403,
-                detail="Solo puedes eliminar empresas con las que trabajas",
-            )
-    elif current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR):
-        raise HTTPException(status_code=403, detail="No autorizado")
-
-    # Evitar borrar si hay procesos activos
     activos = db.execute(
-        text("""
-            SELECT COUNT(*) AS total
-            FROM etapa_productiva.procesos_etapa_productiva
-            WHERE empresa_id = :eid AND is_active = true
-        """),
-        {"eid": empresa_id},
+        text("""SELECT COUNT(*) AS total FROM etapa_productiva.procesos_etapa_productiva
+                WHERE empresa_id = :empresa_id AND is_active = true"""),
+        {"empresa_id": empresa_id},
     ).mappings().first()
-
     if activos and activos["total"] > 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No se puede eliminar: hay {activos['total']} proceso(s) activo(s) con esta empresa",
-        )
-
+        raise HTTPException(status_code=400, detail=f"No se puede eliminar: tiene {activos['total']} aprendiz(es) activo(s)")
     empresa.is_active = False
     db.commit()
     return None
@@ -856,6 +734,7 @@ def bitacoras_del_instructor(
             b.estado::text AS estado,
             b.instructor_retroalimentacion,
             b.fecha_envio,
+            b.fecha_revision,
             p.id AS proceso_id,
             p.aprendiz_id,
             u.nombre || ' ' || u.apellido AS aprendiz_nombre,
@@ -948,6 +827,7 @@ def bitacoras_del_instructor(
             "tipo": "seguimiento",
             "aprendizObservacion": r["contenido"],
             "estado": r["estado"],
+            "fecha_revision": r["fecha_revision"].isoformat() if r["fecha_revision"] else None,
             "archivos": archivos_list,
         })
 
@@ -1123,66 +1003,3 @@ async def subir_reporte_final(
         "ruta": result["ruta_objeto"],
         "tipo": result["mime_type"],
     }
-
-@router.get("/eventos")
-def get_eventos_instructor(
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
-):
-    """
-    RF-097: Retorna todos los eventos (reuniones, charlas) del instructor autenticado.
-    Si hay un error, devuelve una lista vacía para no romper el frontend.
-    """
-    eventos = []
-
-    try:
-        from app.models import ReunionSeguimiento, ProcesoEtapaProductiva
-        # 1. Reuniones de seguimiento
-        reuniones = db.query(ReunionSeguimiento).filter(
-            ReunionSeguimiento.instructor_id == current_user.id,
-            ReunionSeguimiento.is_active == True
-        ).all()
-        
-        for r in reuniones:
-            proceso = db.query(ProcesoEtapaProductiva).filter(ProcesoEtapaProductiva.id == r.proceso_id).first()
-            ficha_num = proceso.ficha.numero_ficha if (proceso and proceso.ficha) else "N/A"
-            fecha_evento = r.fecha_programada or r.fecha_realizada
-            fecha_str = fecha_evento.strftime("%Y-%m-%d") if fecha_evento else None
-            momento_str = r.momento.value if hasattr(r.momento, 'value') else str(r.momento)
-            
-            eventos.append({
-                "id": f"reunion-{r.id}",
-                "tipo": "Reunión de Seguimiento",
-                "titulo": f"Momento: {momento_str}",
-                "fecha": fecha_str,
-                "descripcion": r.observaciones or f"Reunión de seguimiento para la ficha {ficha_num}",
-                "ficha": ficha_num,
-                "estado": "Completado" if r.fecha_realizada else "Pendiente"
-            })
-    except Exception as e:
-        print(f"Error cargando reuniones: {e}")
-
-    try:
-        from app.models import Charla
-        # 2. Charlas programadas
-        charlas = db.query(Charla).filter(
-            Charla.instructor_id == current_user.id,
-            Charla.is_active == True
-        ).all()
-        
-        for c in charlas:
-            fecha_str = c.fecha_programada.strftime("%Y-%m-%d") if c.fecha_programada else None
-            eventos.append({
-                "id": f"charla-{c.id}",
-                "tipo": "Charla",
-                "titulo": getattr(c, 'titulo', 'Charla Programada'),
-                "fecha": fecha_str,
-                "descripcion": getattr(c, 'descripcion', 'Charla de formación'),
-                "ficha": "Varias",
-                "estado": "Programada"
-            })
-    except Exception as e:
-        # Si el modelo Charla no existe o falla, ignoramos sin romper
-        pass
-
-    return eventos

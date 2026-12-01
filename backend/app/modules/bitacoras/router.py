@@ -1,10 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
-from pathlib import Path
-from urllib.parse import urlparse
-from fastapi import status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import Optional, List
+from datetime import datetime
+from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role, require_aprendiz
@@ -270,6 +268,49 @@ def get_evidencias_bitacora(
     return resultado
 
 
+
+class RevisionBitacoraIn(BaseModel):
+    observacion: str = Field(default="", max_length=5000)
+    estado: str = Field(..., pattern="^(APROBADA|CON_OBSERVACIONES)$")
+
+
+@router.patch("/{bitacora_id}/observacion")
+def revisar_bitacora(
+    bitacora_id: int,
+    data: RevisionBitacoraIn,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.INSTRUCTOR)),
+):
+    """Guarda la retroalimentación y el resultado de la revisión del instructor."""
+    bitacora = db.query(Bitacora).filter(
+        Bitacora.id == bitacora_id, Bitacora.is_active == True
+    ).first()
+    if not bitacora:
+        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
+    proceso = db.query(ProcesoEtapaProductiva).filter(
+        ProcesoEtapaProductiva.id == bitacora.proceso_id
+    ).first()
+    if not proceso or proceso.instructor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Solo el instructor asignado puede revisar esta bitácora")
+    if data.estado == "CON_OBSERVACIONES" and not data.observacion.strip():
+        raise HTTPException(status_code=422, detail="Escribe la observación antes de devolver la bitácora")
+    if data.estado == "APROBADA" and data.observacion.strip() == "":
+        bitacora.instructor_retroalimentacion = None
+    else:
+        bitacora.instructor_retroalimentacion = data.observacion.strip() or None
+    bitacora.estado = data.estado
+    bitacora.fecha_revision = datetime.utcnow()
+    db.commit()
+    db.refresh(bitacora)
+    return {
+        "id": bitacora.id,
+        "estado": bitacora.estado.value if hasattr(bitacora.estado, "value") else str(bitacora.estado),
+        "instructor_retroalimentacion": bitacora.instructor_retroalimentacion,
+        "fecha_revision": bitacora.fecha_revision.isoformat() if bitacora.fecha_revision else None,
+        "message": "Bitácora aprobada" if data.estado == "APROBADA" else "Bitácora devuelta con observaciones",
+    }
+
+
 # ============================================================
 # CRUD
 # ============================================================
@@ -327,58 +368,3 @@ def delete_bitacora(
     bitacora.is_active = False
     db.commit()
     return {"message": "Bitácora eliminada exitosamente"}
-
-
-
-
-
-@router.get("/evidencias/{evidencia_id}/descargar")
-async def descargar_evidencia(
-    evidencia_id: int,
-    inline: bool = False,
-    db: Session = Depends(get_db),
-):
-    """
-    RF-083: Descargar los archivos de una bitácora.
-    Sirve el archivo físico almacenado en el servidor.
-    """
-    evidencia = db.query(EvidenciaArchivo).filter(EvidenciaArchivo.id == evidencia_id).first()
-    if not evidencia:
-        raise HTTPException(status_code=404, detail="Evidencia no encontrada")
-
-    # Si es un enlace (RF-065), redirigir a la URL
-    if evidencia.enlace_url:
-        return RedirectResponse(url=evidencia.enlace_url)
-
-    # Si es un archivo físico, servirlo
-    ruta_archivo = Path(evidencia.ruta_objeto)
-    if not ruta_archivo.exists():
-        raise HTTPException(status_code=404, detail="El archivo físico no existe en el servidor")
-
-    return FileResponse(
-        path=ruta_archivo,
-        filename=evidencia.nombre_archivo,
-        media_type=evidencia.mime_type or 'application/octet-stream',
-        content_disposition_type="inline" if inline else "attachment",
-    )
-
-
-@router.patch("/{bitacora_id}/observacion", status_code=200)
-async def actualizar_observacion(
-    bitacora_id: int,
-    observacion: str,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
-):
-    """
-    RF-067: Registrar/actualizar la observación de una bitácora.
-    """
-    bitacora = db.query(Bitacora).filter(Bitacora.id == bitacora_id, Bitacora.is_active == True).first()
-    if not bitacora:
-        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
-
-    bitacora.observacion = observacion
-    db.commit()
-    db.refresh(bitacora)
-
-    return {"message": "Observación actualizada correctamente", "bitacora_id": bitacora_id, "observacion": observacion}

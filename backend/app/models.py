@@ -1,12 +1,12 @@
 from sqlalchemy import (
-    Column, BigInteger, String, Text, Boolean, DateTime, Date,
+    Column, BigInteger, String, Text, Boolean, DateTime, Date, 
     Numeric, ForeignKey, CheckConstraint, UniqueConstraint,
-    JSON, Integer, Index, text
+    JSON, Integer, Index
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
-from sqlalchemy.dialects.postgresql import ENUM, JSONB
+from sqlalchemy.dialects.postgresql import ENUM
 from enum import Enum
 
 
@@ -31,13 +31,10 @@ class TipoCharla(str, Enum):
 
 class EstadoProceso(str, Enum):
     ACTIVO = "ACTIVO"
-    CONDICIONADO = "CONDICIONADO"
+    CONDICIONADO = "CONDICIONADO"  # 🔥 NUEVO
     FINALIZADO = "FINALIZADO"
     APLAZADO = "APLAZADO"
     RETIRADO = "RETIRADO"
-    # Valor heredado de la BD (no se puede eliminar de un ENUM de PostgreSQL).
-    # Se declara aquí para que ORM y BD coincidan y autogenerate no lo proponga.
-    CANCELADO = "CANCELADO"
 
 class EstadoSofia(str, Enum):
     PENDIENTE = "PENDIENTE"
@@ -82,6 +79,7 @@ class EstadoCorreoDesercion(str, Enum):
     PENDIENTE = "PENDIENTE"
     NO_APLICA = "NO_APLICA"
 
+# 🔥 ENUMS DE ALERTAS
 class TipoAlerta(str, Enum):
     INFO = "INFO"
     ADVERTENCIA = "ADVERTENCIA"
@@ -103,6 +101,7 @@ class EstadoAlerta(str, Enum):
     RESUELTA = "RESUELTA"
     ARCHIVADA = "ARCHIVADA"
 
+# 🔥 ENUM DE CARTAS DE PRESENTACIÓN
 class EstadoCartaPresentacion(str, Enum):
     CARGADA = "CARGADA"
     APROBADA = "APROBADA"
@@ -130,8 +129,6 @@ class Usuario(Base):
     __table_args__ = (
         CheckConstraint("email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$'", name="ck_usuarios_email"),
         Index("idx_usuarios_email_active", "email"),
-        # Impide correos repetidos aunque cambie mayúsculas/minúsculas
-        Index("uq_usuarios_email_lower", func.lower(text("email")), unique=True),
         {"schema": "etapa_productiva"},
     )
     id = Column(BigInteger, primary_key=True, index=True)
@@ -144,50 +141,20 @@ class Usuario(Base):
     telefono = Column(String(20))
     rol_id = Column(BigInteger, ForeignKey("etapa_productiva.roles.id"), nullable=False)
     avatar_url = Column(String(500), nullable=True)
-    # JSONB (no JSON): el baseline creó la columna como JSONB.
-    # JSONB es indexable con GIN y más rápido en lectura; no degradamos la BD.
-    preferencias_ui = Column(JSONB, nullable=False, server_default='{}')
+    preferencias_ui = Column(JSON, nullable=False, server_default='{}')
     is_active = Column(Boolean, default=True, nullable=False)
     reset_code = Column(String(6), nullable=True)
     reset_code_expires_at = Column(DateTime(timezone=True), nullable=True)
+    consentimiento_datos = Column(Boolean, nullable=False, default=False, server_default="false")
+    fecha_consentimiento_datos = Column(DateTime(timezone=True), nullable=True)
+    version_politica_datos = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     deleted_at = Column(DateTime(timezone=True))
     rol = relationship("Rol", foreign_keys=[rol_id])
 
 
-class UsuarioRol(Base):
-    """Tabla puente N:M de usuarios y roles (legado).
-
-    Existe en la BD desde el baseline pero no tenía modelo ORM.
-    Sin esta clase, ``alembic revision --autogenerate`` propondría
-    ``DROP TABLE usuario_roles`` (que el filtro de ``env.py`` bloquearía).
-    El flujo actual de auth usa ``usuarios.rol_id``; esta tabla queda
-    disponible para una futura funcionalidad de multi-rol.
-    """
-    __tablename__ = "usuario_roles"
-    __table_args__ = (
-        UniqueConstraint("usuario_id", "rol_id", name="uq_usuario_roles"),
-        {"schema": "etapa_productiva"},
-    )
-    id = Column(BigInteger, primary_key=True)
-    usuario_id = Column(
-        BigInteger,
-        ForeignKey("etapa_productiva.usuarios.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    rol_id = Column(
-        BigInteger,
-        ForeignKey("etapa_productiva.roles.id", ondelete="RESTRICT"),
-        nullable=False,
-    )
-    fecha_asignacion = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    deleted_at = Column(DateTime(timezone=True))
-
-
+# 🔥 NUEVO - Centro de Formación
 class CentroFormacion(Base):
     __tablename__ = "centros_formacion"
     __table_args__ = {"schema": "etapa_productiva"}
@@ -314,7 +281,6 @@ class EvidenciaArchivo(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     deleted_at = Column(DateTime(timezone=True))
 
-    enlace_url = Column(String(500), nullable=True)
 
 class ProcesoEtapaProductiva(Base):
     __tablename__ = "procesos_etapa_productiva"
@@ -335,7 +301,7 @@ class ProcesoEtapaProductiva(Base):
     instructor_id = Column(BigInteger, ForeignKey("etapa_productiva.usuarios.id"), nullable=False)
     fecha_inicio = Column(Date, nullable=False)
     fecha_fin = Column(Date, nullable=False)
-    estado = Column(ENUM('ACTIVO', 'CONDICIONADO', 'FINALIZADO', 'APLAZADO', 'RETIRADO', 'CANCELADO', name='estado_proceso_t', schema='etapa_productiva'), default='ACTIVO')
+    estado = Column(ENUM('ACTIVO', 'CONDICIONADO', 'FINALIZADO', 'APLAZADO', 'RETIRADO', name='estado_proceso_t', schema='etapa_productiva'), default='ACTIVO')
     estado_sofia = Column(ENUM('PENDIENTE', 'POR_EVALUAR', 'APROBADO', 'NO_APROBADO', name='estado_sofia_t', schema='etapa_productiva'), default='PENDIENTE')
     nota_empresa = Column(Numeric(3, 1))
     nota_instructor = Column(Numeric(3, 1))
@@ -583,6 +549,10 @@ class Auditoria(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+# ============================================================
+# ALERTAS
+# ============================================================
+
 class Alerta(Base):
     __tablename__ = "alertas"
     __table_args__ = {"schema": "etapa_productiva"}
@@ -630,6 +600,10 @@ class Alerta(Base):
     aprendiz = relationship("Usuario", foreign_keys=[aprendiz_id])
     resuelta_por = relationship("Usuario", foreign_keys=[resuelta_por_id])
 
+
+# ============================================================
+# CARTAS DE PRESENTACIÓN
+# ============================================================
 
 class CartaPresentacion(Base):
     __tablename__ = "cartas_presentacion"

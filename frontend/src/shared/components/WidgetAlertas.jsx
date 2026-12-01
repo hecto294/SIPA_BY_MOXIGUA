@@ -33,7 +33,7 @@ const formatearFecha = (isoString) => {
   return fecha.toLocaleDateString('es-CO');
 };
 
-const WidgetAlertas = ({ titulo = 'Mis Alertas', onVerRecurso, onResolverRecurso, onVerHistorial }) => {
+const WidgetAlertas = ({ titulo = 'Mis Alertas', onVerRecurso, onVerHistorial }) => {
   const navigate = useNavigate();
   const { alertas, pendientes, loading, error, resolviendo, resolver } = useAlertas();
 
@@ -43,12 +43,8 @@ const WidgetAlertas = ({ titulo = 'Mis Alertas', onVerRecurso, onResolverRecurso
     }
   };
 
-  const handleResolver = async (alerta) => {
-    if (onResolverRecurso) {
-      onResolverRecurso(alerta, navigate);
-      return;
-    }
-    await resolver(alerta.id);
+  const handleResolver = async (alertaId) => {
+    await resolver(alertaId);
   };
 
   if (loading && alertas.length === 0) {
@@ -121,7 +117,7 @@ const WidgetAlertas = ({ titulo = 'Mis Alertas', onVerRecurso, onResolverRecurso
                   )}
                   <button
                     className="alerta-btn alerta-btn-resolver"
-                    onClick={() => handleResolver(alerta)}
+                    onClick={() => handleResolver(alerta.id)}
                     disabled={resolviendo === alerta.id}
                   >
                     {resolviendo === alerta.id ? '⏳...' : '✓ Resolver'}

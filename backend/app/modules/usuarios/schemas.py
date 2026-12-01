@@ -74,6 +74,7 @@ class UsuarioBase(BaseModel):
 
 class UsuarioCreate(UsuarioBase):
     password: str = Field(..., min_length=8, max_length=128)
+    consentimiento_datos: bool = False
 
     @field_validator('password')
     @classmethod
@@ -134,6 +135,9 @@ class UsuarioOut(BaseModel):
     rol_id: int
     is_active: bool
     preferencias_ui: dict = {}
+    consentimiento_datos: bool = False
+    fecha_consentimiento_datos: Optional[datetime] = None
+    version_politica_datos: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -166,31 +170,17 @@ class UsuarioListResponse(BaseModel):
 class ErrorFilaBulk(BaseModel):
     fila: int
     error: str
-    data: dict = {}
-
-
-class AdvertenciaFilaBulk(BaseModel):
-    fila: int
-    advertencia: str
-    email: Optional[str] = None
+    data: dict
 
 
 class ResultadoBulkUpload(BaseModel):
     total: int
     exitosos: int
     fallidos: int
-    advertencias: int = 0
     errores: List[ErrorFilaBulk] = []
-    detalle_advertencias: List[AdvertenciaFilaBulk] = []
 
 
 class BulkUploadResponse(BaseModel):
     message: str
     filename: str
     resultados: ResultadoBulkUpload
-    filas_insertadas: Optional[int] = None
-    filas_con_advertencia: Optional[int] = None
-    filas_rechazadas: Optional[int] = None
-    detalle_advertencias: Optional[List] = None
-    detalle_rechazadas: Optional[List] = None
-    total_filas: Optional[int] = None

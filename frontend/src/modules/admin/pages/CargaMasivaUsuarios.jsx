@@ -157,11 +157,14 @@ const CargaMasivaUsuarios = ({ onClose, onUsuariosCargados }) => {
       <p style={{ color: '#6b7280', marginBottom: '20px' }}>
         Selecciona un archivo Excel (.xlsx, .xls) o CSV con las columnas:{' '}
         <strong>
-          nombre, apellido, email, rol, tipo_documento, documento_identidad,
-          telefono
+          nombre, apellido, email, password, rol_id, tipo_documento, documento_identidad,
+          telefono, consentimiento_datos
         </strong>
         .
       </p>
+      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: 12, borderRadius: 8, marginBottom: 16, color: '#166534', fontSize: 13 }}>
+        Para cada aprendiz incluye <strong>consentimiento_datos = SI</strong> solo cuando el titular ya haya otorgado autorización previa e informada. La carga rechazará las filas de aprendices sin esa constancia. <a href="/politica-datos" target="_blank" rel="noreferrer">Consultar política</a>.
+      </div>
 
       <div style={{ marginBottom: '20px' }}>
         <input

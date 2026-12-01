@@ -13,6 +13,7 @@ import Register from '@/modules/auth/pages/Register';
 import RecuperarContrasena from '@/modules/auth/pages/RecuperarContrasena';
 import VerificacionCodigo from '@/modules/auth/pages/VerificacionCodigo';
 import CambiarContrasena from '@/modules/auth/pages/CambiarContrasena';
+import PoliticaDatos from '@/modules/auth/pages/PoliticaDatos';
 
 const Unauthorized = () => (
   <div style={{ padding: '40px', textAlign: 'center' }}>
@@ -30,6 +31,7 @@ const AppRouter = () => {
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/politica-datos" element={<PoliticaDatos />} />
             <Route path="/register" element={<Register />} />
             <Route path="/recuperar" element={<RecuperarContrasena />} />
             <Route path="/verificar" element={<VerificacionCodigo />} />
