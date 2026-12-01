@@ -205,8 +205,8 @@ const MiPerfil = () => {
           Swal.showValidationMessage('⚠️ Todos los campos son obligatorios');
           return false;
         }
-        if (nueva.length < 6) {
-          Swal.showValidationMessage('⚠️ La nueva contraseña debe tener al menos 6 caracteres');
+        if (nueva.length < 8) {
+          Swal.showValidationMessage('⚠️ La nueva contraseña debe tener al menos 8 caracteres');
           return false;
         }
         if (nueva !== confirmar) {

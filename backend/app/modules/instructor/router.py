@@ -5,7 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -902,6 +902,7 @@ def bitacoras_del_instructor(
         WHERE p.instructor_id = :instructor_id
           AND p.is_active = true
           AND b.is_active = true
+          AND b.estado::text <> 'BORRADOR'
         ORDER BY f.numero_ficha, u.nombre, b.periodo_reportado
     """)
     rows = db.execute(query, {"instructor_id": instructor_id}).mappings().all()
@@ -1203,7 +1204,7 @@ def get_eventos_instructor(
                 "ficha": "Varias",
                 "estado": "Programada"
             })
-    except Exception as e:
+    except Exception:
         # Si el modelo Charla no existe o falla, ignoramos sin romper
         pass
 

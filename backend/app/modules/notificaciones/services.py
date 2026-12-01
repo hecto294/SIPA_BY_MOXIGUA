@@ -1,7 +1,5 @@
 from datetime import date, datetime, timedelta
-from typing import List, Optional
 
-from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from app.core.constants import Roles
@@ -11,10 +9,8 @@ from app.models import (
     Usuario,
     ReunionSeguimiento,
     ChecklistDocumentoProceso,
-    EstadoEnvioEmail,
     EstadoProceso,
     EstadoDocumento,
-    MomentoReunion,
     EstadoSofia,
 )
 from app.modules.notificaciones import crud

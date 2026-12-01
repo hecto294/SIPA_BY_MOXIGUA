@@ -1,5 +1,5 @@
 ﻿"""
-Schemas Pydantic v2 para el mÃ³dulo de Usuarios.
+Schemas Pydantic v2 para el módulo de Usuarios.
 """
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from typing import Optional, List
@@ -8,27 +8,27 @@ import re
 
 
 # ============================================================
-# VALIDACIÃ“N DE CONTRASEÃ‘A
+# VALIDACIÓN DE CONTRASEÑA
 # ============================================================
 def validar_fortaleza_password(password: str) -> str:
     """
-    Valida que la contraseÃ±a cumpla con:
-    - MÃ­nimo 8 caracteres
-    - Al menos una mayÃºscula
-    - Al menos una minÃºscula
-    - Al menos un nÃºmero
-    - Al menos un carÃ¡cter especial
+    Valida que la contraseña cumpla con:
+    - Mínimo 8 caracteres
+    - Al menos una mayúscula
+    - Al menos una minúscula
+    - Al menos un número
+    - Al menos un carácter especial
     """
     if len(password) < 8:
-        raise ValueError("La contraseÃ±a debe tener al menos 8 caracteres")
+        raise ValueError("La contraseña debe tener al menos 8 caracteres")
     if not re.search(r'[A-Z]', password):
-        raise ValueError("La contraseÃ±a debe tener al menos una mayÃºscula")
+        raise ValueError("La contraseña debe tener al menos una mayúscula")
     if not re.search(r'[a-z]', password):
-        raise ValueError("La contraseÃ±a debe tener al menos una minÃºscula")
+        raise ValueError("La contraseña debe tener al menos una minúscula")
     if not re.search(r'\d', password):
-        raise ValueError("La contraseÃ±a debe tener al menos un nÃºmero")
+        raise ValueError("La contraseña debe tener al menos un número")
     if not re.search(r'[!@#$%^&*(),.?":{}|<>_\-]', password):
-        raise ValueError("La contraseÃ±a debe tener al menos un carÃ¡cter especial")
+        raise ValueError("La contraseña debe tener al menos un carácter especial")
     return password
 
 

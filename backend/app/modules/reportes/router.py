@@ -1,14 +1,13 @@
 from typing import Optional
-from datetime import date, datetime
+from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
 import shutil
 import os
-from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import require_role
 from app.core.constants import Roles
 from app.models import (
     Usuario,
@@ -19,7 +18,7 @@ from app.models import (
     ReunionSeguimiento,
     Bitacora,
 )
-from app.modules.reportes import crud, schemas
+from app.modules.reportes import crud
 from app.modules.procesos.crud import calcular_avance_proceso
 
 router = APIRouter(prefix="/reportes", tags=["Reportes"])
@@ -333,9 +332,7 @@ def reporte_momentos_por_ficha(
         ReunionSeguimiento,
         ProcesoEtapaProductiva,
         Ficha,
-        ProgramaFormacion,
         Usuario,
-        AsignacionInstructorFicha,
     )
 
     ficha = db.query(Ficha).filter(Ficha.id == ficha_id).first()

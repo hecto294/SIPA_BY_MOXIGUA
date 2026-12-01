@@ -24,7 +24,6 @@ NO ejecutar ``upgrade`` sobre ellas: fallaría con "type already exists".
 Se adoptan con ``alembic stamp 0001_baseline`` DESPUÉS de verificar el
 esquema con ``backend/scripts/verificar_esquema.sql`` (ver docs/ALEMBIC.md).
 """
-import os
 from pathlib import Path
 from typing import Sequence, Union
 

@@ -145,7 +145,6 @@ def generar_alertas_instructor(db: Session, instructor_id: int) -> int:
                 count += 1
 
     # 5. Reuniones de seguimiento vencidas sin realizar
-    ahora_inst = datetime.utcnow()
     reuniones_vencidas = (
         db.query(ReunionSeguimiento, ProcesoEtapaProductiva)
         .join(ProcesoEtapaProductiva, ReunionSeguimiento.proceso_id == ProcesoEtapaProductiva.id)

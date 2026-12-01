@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -9,9 +9,7 @@ from app.core.constants import Roles, RolesPermisos
 from app.models import (
     Usuario,
     ProcesoEtapaProductiva,
-    ReunionSeguimiento,
     MomentoReunion,
-    EvidenciaArchivo,
 )
 from app.modules.seguimientos import crud, schemas
 

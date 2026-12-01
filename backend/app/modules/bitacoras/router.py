@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 from pathlib import Path
-from urllib.parse import urlparse
 from fastapi import status, Query
 from sqlalchemy.orm import Session
 from typing import Optional, List
@@ -522,22 +521,69 @@ async def descargar_evidencia(
     )
 
 
+class EvaluacionBitacora(BaseModel):
+    estado: str = Field(..., pattern="^(APROBADA|CON_OBSERVACIONES)$")
+    retroalimentacion: Optional[str] = Field(None, max_length=2000)
+
+
+def _bitacora_para_revisar(db: Session, bitacora_id: int, usuario: Usuario) -> Bitacora:
+    """Bitácora activa que el usuario puede revisar (instructor del proceso, coordinador o admin)."""
+    bitacora = db.query(Bitacora).filter(Bitacora.id == bitacora_id, Bitacora.is_active == True).first()
+    if not bitacora:
+        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
+    if usuario.rol_id == Roles.INSTRUCTOR and bitacora.proceso.instructor_id != usuario.id:
+        raise HTTPException(status_code=403, detail="Esta bitácora no es de un aprendiz suyo")
+    return bitacora
+
+
+@router.patch("/{bitacora_id}/evaluar")
+def evaluar_bitacora(
+    bitacora_id: int,
+    data: EvaluacionBitacora,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR)),
+):
+    """
+    RF-081: el instructor aprueba una bitácora enviada o la devuelve con observaciones.
+    Al devolverla (CON_OBSERVACIONES) la retroalimentación es obligatoria y el aprendiz
+    puede corregirla y reenviarla.
+    """
+    bitacora = _bitacora_para_revisar(db, bitacora_id, current_user)
+    if _estado_str(bitacora) not in ("ENVIADA", "CON_OBSERVACIONES"):
+        raise HTTPException(status_code=400, detail="Solo se pueden evaluar bitácoras enviadas por el aprendiz")
+
+    retro = (data.retroalimentacion or "").strip()
+    if data.estado == "CON_OBSERVACIONES" and len(retro) < 5:
+        raise HTTPException(status_code=422, detail="Escriba la observación para devolver la bitácora (mínimo 5 caracteres)")
+
+    bitacora.estado = data.estado
+    if retro:
+        bitacora.instructor_retroalimentacion = retro
+    bitacora.fecha_revision = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(bitacora)
+    return _serializar_bitacora(bitacora, db)
+
+
 @router.patch("/{bitacora_id}/observacion", status_code=200)
 async def actualizar_observacion(
     bitacora_id: int,
     observacion: str,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR)),
 ):
     """
-    RF-067: Registrar/actualizar la observación de una bitácora.
+    Registra o actualiza la observación del instructor sin cambiar el estado de la bitácora.
+    Antes escribía en un atributo inexistente (bitacora.observacion) y no guardaba nada.
     """
-    bitacora = db.query(Bitacora).filter(Bitacora.id == bitacora_id, Bitacora.is_active == True).first()
-    if not bitacora:
-        raise HTTPException(status_code=404, detail="Bitácora no encontrada")
+    bitacora = _bitacora_para_revisar(db, bitacora_id, current_user)
+    texto = (observacion or "").strip()
+    if not texto:
+        raise HTTPException(status_code=422, detail="La observación no puede estar vacía")
 
-    bitacora.observacion = observacion
+    bitacora.instructor_retroalimentacion = texto
+    bitacora.fecha_revision = datetime.now(timezone.utc)
     db.commit()
     db.refresh(bitacora)
 
-    return {"message": "Observación actualizada correctamente", "bitacora_id": bitacora_id, "observacion": observacion}
+    return {"message": "Observación actualizada correctamente", "bitacora_id": bitacora_id, "observacion": texto}

@@ -11,11 +11,9 @@ from app.core.security import get_current_user, require_admin, require_role
 from app.core.constants import Roles
 from app.models import (
     Usuario,
-    Rol,
     Ficha,
     ModalidadEP,
     AsignacionInstructorFicha,
-    ProcesoEtapaProductiva,
     EstadoProceso,
     EstadoSofia,
 )

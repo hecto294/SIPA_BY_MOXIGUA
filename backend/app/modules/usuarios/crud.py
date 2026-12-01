@@ -191,12 +191,10 @@ def contar_administradores_activos(db: Session) -> int:
 # CARGA MASIVA DE USUARIOS
 # ============================================================
 import io
-from datetime import datetime
 
 import pandas as pd
 from sqlalchemy.exc import IntegrityError
 
-from app.core.security import get_password_hash
 
 
 def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dict:

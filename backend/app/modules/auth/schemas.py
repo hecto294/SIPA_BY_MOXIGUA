@@ -1,7 +1,6 @@
-from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.modules.usuarios.schemas import validar_fortaleza_password
 
@@ -53,7 +52,13 @@ class RegisterRequest(BaseModel):
 
 class PasswordChange(BaseModel):
     password_actual: str
-    password_nueva: str = Field(..., min_length=6)
+    password_nueva: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("password_nueva")
+    @classmethod
+    def _password_fuerte(cls, v):
+        # DEF-05: misma política que el registro y la recuperación de contraseña
+        return validar_fortaleza_password(v)
 
 
 # ============================================================

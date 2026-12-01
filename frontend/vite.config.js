@@ -25,7 +25,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       // Medimos la cobertura solo de los componentes que estamos probando
-      include: ['src/modules/shared/ui/Input.jsx'],
+      include: ['src/modules/shared/ui/Input.jsx', 'src/core/api/client.js', 'src/modules/auth/pages/Login.jsx'],
       thresholds: {
         lines: 70,
         functions: 70,

@@ -3,7 +3,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.models import ModalidadEP
-from app.models import ModalidadEP, ProcesoEtapaProductiva
+from app.models import ProcesoEtapaProductiva
 
 
 def get_modalidad(db: Session, modalidad_id: int) -> Optional[ModalidadEP]:

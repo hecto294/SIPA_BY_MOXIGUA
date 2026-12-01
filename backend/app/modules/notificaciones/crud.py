@@ -1,19 +1,12 @@
-from datetime import date, timedelta, datetime
-from typing import List, Optional
+from datetime import date, datetime
+from typing import Optional
 
-from sqlalchemy import and_, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (
     NotificacionMensaje,
-    ProcesoEtapaProductiva,
-    Usuario,
-    ReunionSeguimiento,
-    ChecklistDocumentoProceso,
     EstadoEnvioEmail,
-    EstadoProceso,
-    EstadoDocumento,
-    MomentoReunion,
 )
 
 # Umbrales de alerta (según requerimiento ajustado)
