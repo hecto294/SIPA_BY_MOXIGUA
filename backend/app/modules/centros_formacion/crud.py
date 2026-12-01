@@ -75,6 +75,10 @@ def obtener_centro_detalle(db: Session, centro_id: int) -> Optional[dict]:
     }
 
 
+def existe_codigo(db: Session, codigo: str) -> bool:
+    return db.query(CentroFormacion).filter(CentroFormacion.codigo == codigo).first() is not None
+
+
 def crear_centro(db: Session, data: dict) -> CentroFormacion:
     nuevo = CentroFormacion(
         codigo=data["codigo"].upper().strip(),

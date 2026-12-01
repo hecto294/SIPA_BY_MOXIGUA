@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import require_role
 from app.core.constants import Roles, RolesPermisos
-from app.models import Usuario, Ficha, ProcesoEtapaProductiva
+from app.models import Usuario, Ficha
 from app.modules.busqueda import crud
 from app.modules.busqueda.schemas import BusquedaResponse, ResultadoBusqueda
 

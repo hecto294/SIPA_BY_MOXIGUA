@@ -182,6 +182,22 @@ const DashboardAprendiz = ({ user }) => {
               </div>
             </div>
 
+            <div className="progress-section">
+              <div className="progress-header">
+                <span>Avance de tu proceso (momentos de seguimiento)</span>
+                <span className="progress-percentage">{Math.round(dashboard?.avance_proceso || 0)}%</span>
+              </div>
+              <div className="progress-bar-container">
+                <div className="progress-bar" style={{ width: `${dashboard?.avance_proceso || 0}%` }}></div>
+              </div>
+              <div className="progress-details">
+                <span>
+                  <i className="fas fa-check-circle"></i>
+                  <strong>{dashboard?.momentos_realizados || 0} de {dashboard?.total_momentos || 3}</strong> momentos realizados
+                </span>
+              </div>
+            </div>
+
             <div className="countdown-timer">
               <div className="countdown-box">
                 <span className="countdown-number">{tiempoRestante.dias}</span>

@@ -27,20 +27,8 @@ const GestionUsuarios = () => {
       setError(null);
 
       const [usuariosData, rolesData] = await Promise.all([
-        userService.getUsers(),
-        userService.getUsersByRole &&
-          (async () => {
-            try {
-              const res = await fetch('http://localhost:8000/usuarios/roles', {
-                headers: {
-                  Authorization: `Bearer ${localStorage.getItem('token')}`,
-                },
-              });
-              return await res.json();
-            } catch (e) {
-              return [];
-            }
-          })(),
+        userService.getAllUsersConInactivos(),
+        userService.getRoles().catch(() => []),
       ]);
 
       setUsuarios(Array.isArray(usuariosData) ? usuariosData : []);

@@ -25,6 +25,8 @@ export const API_ENDPOINTS = {
     ROLES: '/usuarios/roles',
     STATS: '/usuarios/stats/total',
     ACTIVATE: (id) => `/usuarios/${id}/activate`,
+    INACTIVAR: (id) => `/usuarios/${id}/inactivar`,
+    ELIMINAR: (id) => `/usuarios/${id}/eliminar`,
     PREFERENCIAS: (id) => `/usuarios/${id}/preferencias`,
   },
 

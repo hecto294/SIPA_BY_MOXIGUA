@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import Optional, List, Dict, Any
 
-from sqlalchemy import func, and_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (

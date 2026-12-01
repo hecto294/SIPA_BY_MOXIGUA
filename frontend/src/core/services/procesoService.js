@@ -2,49 +2,106 @@
 import { apiClient } from '../api/client';
 
 export const procesoService = {
-  // Lista procesos (con filtros opcionales)
   getProcesos: async (params = {}) => {
     return await apiClient.get('/procesos', { params });
   },
 
-  // Trae un proceso por ID
   getProcesoById: async (id) => {
     return await apiClient.get(`/procesos/${id}`);
   },
 
-  // Actualiza un proceso (PUT)
   updateProceso: async (id, data) => {
     return await apiClient.put(`/procesos/${id}`, data);
   },
 
-  // Trae los datos del aprendiz (nombre, email) dado su ID
   getUsuarioById: async (id) => {
     return await apiClient.get(`/usuarios/${id}`);
   },
 
-  // 🔥 Obtener modalidades (alternativas) del backend
   getModalidades: async () => {
     return await apiClient.get('/modalidades/');
   },
 
-  // 🔥 Asignar alternativa (modalidad) a un proceso
   asignarAlternativa: async (procesoId, modalidadId) => {
     return await apiClient.put(`/procesos/${procesoId}`, {
       modalidad_id: modalidadId,
     });
   },
 
-  // 🔥 Inactivar proceso (retirar de la ficha)
   inactivarProceso: async (procesoId) => {
     return await apiClient.patch(`/procesos/${procesoId}/inactivar`);
   },
 
-  // 🔥 NUEVA FUNCIÓN: Reactivar proceso (volver a vincular)
   reactivarProceso: async (procesoId) => {
     return await apiClient.put(`/procesos/${procesoId}`, {
       is_active: true,
-      estado: "ACTIVO" 
+      estado: 'ACTIVO',
     });
+  },
+
+  createProceso: async (data) => {
+    return await apiClient.post('/procesos', data);
+  },
+
+  // ========== CHECKLIST ==========
+  getChecklist: async (procesoId) => {
+    return await apiClient.get(`/procesos/${procesoId}/checklist`);
+  },
+
+  createChecklistItem: async (procesoId, data) => {
+    return await apiClient.post(`/procesos/${procesoId}/checklist`, data);
+  },
+
+  updateChecklistItem: async (itemId, data) => {
+    return await apiClient.put(`/procesos/checklist/${itemId}`, data);
+  },
+
+  /**
+   * Sube un archivo y lo asocia a un ítem del checklist.
+   * El backend cambia el estado a ENTREGADO automáticamente.
+   */
+  subirEvidenciaChecklist: async (itemId, file) => {
+    const formData = new FormData();
+    formData.append('archivo', file);
+
+    return await apiClient.post(
+      `/procesos/checklist/${itemId}/evidencia`,
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      }
+    );
+  },
+
+  // RF-07: Avance del proceso (momentos completados / 3)
+  getAvance: async (procesoId) => {
+    return await apiClient.get(`/procesos/${procesoId}/avance`);
+  },
+
+  // ============ CHECKLIST: alias usados por la pantalla Gestión del proceso ============
+  crearItemChecklist: async (procesoId, data) => {
+    return await apiClient.post(`/procesos/${procesoId}/checklist`, data);
+  },
+  actualizarItemChecklist: async (itemId, data) => {
+    return await apiClient.put(`/procesos/checklist/${itemId}`, data);
+  },
+  eliminarItemChecklist: async (itemId) => {
+    return await apiClient.delete(`/procesos/checklist/${itemId}`);
+  },
+
+  // ============ MEDIDAS FORMATIVAS Y CORREOS DE DESERCIÓN ============
+  getMedidasFormativas: async (procesoId) => {
+    return await apiClient.get(`/procesos/${procesoId}/medidas-formativas`);
+  },
+  guardarMedidasFormativas: async (procesoId, data) => {
+    return await apiClient.put(`/procesos/${procesoId}/medidas-formativas`, data);
+  },
+
+  // RF-050: Registrar evaluacion final (notas y estado SOFIA)
+  registrarEvaluacionFinal: async (procesoId, data) => {
+    return await apiClient.patch(`/procesos/${procesoId}/evaluacion`, data);
   },
 };
 

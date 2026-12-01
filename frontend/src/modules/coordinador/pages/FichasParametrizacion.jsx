@@ -24,7 +24,7 @@ const FichasParametrizacion = () => {
       setLoading(true);
       setError(null);
       const [fichasData, programasData] = await Promise.all([
-        fichaService.getFichas().catch(() => []),
+        fichaService.getFichas({ solo_activas: false, limit: 200 }).catch(() => []),
         fichaService.getProgramas().catch(() => []),
       ]);
       setFichas(Array.isArray(fichasData) ? fichasData : []);

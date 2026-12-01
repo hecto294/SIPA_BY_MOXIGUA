@@ -12,6 +12,7 @@ import MiPerfil from '@/modules/instructor/pages/MiPerfil';
 import Seguimientos from '@/modules/instructor/pages/Seguimientos';
 import DetalleEvento from '@/modules/instructor/pages/DetalleEvento';
 import DetalleSeguimiento from '@/modules/instructor/pages/DetalleSeguimiento';
+import GestionProceso from '@/modules/shared/pages/GestionProceso';
 import DetalleFichaInstructor from '@/modules/instructor/pages/DetalleFichaInstructor';
 import DetalleAprendizBitacoras from '@/modules/instructor/pages/DetalleAprendizBitacoras';
 import BitacorasPorBimestre from '@/modules/instructor/pages/BitacorasPorBimestre';
@@ -115,6 +116,7 @@ const LayoutInstructor = () => {
               <Route path="/seguimientos" element={<Seguimientos />} />
               <Route path="/evento/:id" element={<DetalleEvento />} />
               <Route path="/seguimiento/:id" element={<DetalleSeguimiento />} />
+              <Route path="/proceso/:procesoId" element={<GestionProceso rol="instructor" />} />
             </Routes>
           </div>
         </div>

@@ -64,7 +64,7 @@ const DetalleFichaGlobal = () => {
       const mapearAprendices = async (procesos) => {
         return await Promise.all(procesos.map(async (p) => {
           let aprendiz = null;
-          try { aprendiz = await procesoService.getUsuarioById(p.aprendiz_id); } catch {}
+          try { aprendiz = await procesoService.getUsuarioById(p.aprendiz_id); } catch { /* aprendiz no disponible */ }
           return {
             ...p,
             nombre: aprendiz ? `${aprendiz.nombre} ${aprendiz.apellido}` : `Aprendiz #${p.aprendiz_id}`,

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
 from app.core.constants import Roles, RolesPermisos
-from app.models import Usuario, EstadoAsignacion, ProcesoEtapaProductiva
+from app.models import Usuario, EstadoAsignacion
 from app.modules.programas_fichas import crud, schemas
 
 router = APIRouter(tags=["programas", "fichas", "asignaciones"])
@@ -176,6 +176,8 @@ def eliminar_ficha(
 @router.get("/fichas/{ficha_id}/aprendices")
 def listar_aprendices_por_ficha(
     ficha_id: int,
+    incluir_inactivos: bool = Query(False, description="Incluye aprendices desactivados"),
+    search: Optional[str] = Query(None, description="Busca por nombre, correo o documento"),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
@@ -183,10 +185,17 @@ def listar_aprendices_por_ficha(
     if not ficha:
         raise HTTPException(status_code=404, detail="Ficha no encontrada")
 
-    procesos = crud.get_aprendices_por_ficha(db, ficha.id)
+    procesos = crud.get_aprendices_por_ficha(db, ficha.id, incluir_inactivos=incluir_inactivos)
 
+    termino = (search or "").strip().lower()
     resultado = []
     for p in procesos:
+        if termino:
+            texto = " ".join(
+                str(x or "") for x in (p.aprendiz_nombre, p.aprendiz_email, p.aprendiz_documento)
+            ).lower()
+            if termino not in texto:
+                continue
         estado_str = "ACTIVO"
         if p.estado:
             estado_str = p.estado.value if hasattr(p.estado, 'value') else str(p.estado)
@@ -201,6 +210,10 @@ def listar_aprendices_por_ficha(
             "estado": estado_str,
             "fecha_inicio": p.fecha_inicio.isoformat() if p.fecha_inicio else None,
             "fecha_fin": p.fecha_fin.isoformat() if p.fecha_fin else None,
+            "documento_identidad": p.aprendiz_documento,
+            "proceso_activo": bool(p.is_active),
+            "usuario_activo": bool(p.aprendiz.is_active) if p.aprendiz else False,
+            "desactivado": (not p.is_active) or (p.aprendiz is not None and not p.aprendiz.is_active),
         })
 
     return resultado

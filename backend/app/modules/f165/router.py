@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import require_role
 from app.core.constants import Roles
-from app.models import Usuario, ProcesoEtapaProductiva, Ficha
+from app.models import Usuario, ProcesoEtapaProductiva, Ficha, AsignacionInstructorFicha
 from app.modules.f165 import service
 
 router = APIRouter(prefix="/f165", tags=["Formato F165"])
@@ -28,6 +28,12 @@ def generar_f165_individual(
     current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR)),
 ):
     """Genera el PDF del F165 para un proceso (aprendiz) específico."""
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        proceso = db.query(ProcesoEtapaProductiva).filter(ProcesoEtapaProductiva.id == proceso_id).first()
+        if not proceso:
+            raise HTTPException(status_code=404, detail="Proceso no encontrado")
+        if proceso.instructor_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Este proceso no está asignado a usted")
     try:
         pdf_bytes = service.generar_f165_pdf(db, proceso_id)
     except ValueError as e:
@@ -51,17 +57,30 @@ def generar_f165_individual(
 def generar_f165_masivo(
     ficha_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR)),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR)),
 ):
-    """Genera un ZIP con todos los F165 de los aprendices de una ficha."""
+    """Genera un ZIP con todos los F165 de los aprendices de una ficha.
+    El instructor solo puede generarlo para fichas propias y solo incluye sus procesos."""
     ficha = db.query(Ficha).filter(Ficha.id == ficha_id).first()
     if not ficha:
         raise HTTPException(status_code=404, detail="Ficha no encontrada")
 
-    procesos = db.query(ProcesoEtapaProductiva).filter(
+    query = db.query(ProcesoEtapaProductiva).filter(
         ProcesoEtapaProductiva.ficha_id == ficha_id,
         ProcesoEtapaProductiva.is_active == True,
-    ).all()
+    )
+
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        asignado = db.query(AsignacionInstructorFicha).filter(
+            AsignacionInstructorFicha.ficha_id == ficha_id,
+            AsignacionInstructorFicha.instructor_id == current_user.id,
+        ).first()
+        tiene_procesos = query.filter(ProcesoEtapaProductiva.instructor_id == current_user.id).first()
+        if not asignado and not tiene_procesos:
+            raise HTTPException(status_code=403, detail="Esta ficha no está asignada a usted")
+        query = query.filter(ProcesoEtapaProductiva.instructor_id == current_user.id)
+
+    procesos = query.all()
 
     if not procesos:
         raise HTTPException(status_code=404, detail="La ficha no tiene aprendices activos")

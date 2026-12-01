@@ -1,5 +1,5 @@
 ﻿# backend/app/modules/novedades/schemas.py
-from typing import Optional, List
+from typing import Optional
 from datetime import date, datetime
 from pydantic import BaseModel
 

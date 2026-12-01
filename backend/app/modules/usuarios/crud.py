@@ -166,8 +166,12 @@ def delete_usuario(db: Session, usuario: Usuario) -> Usuario:
 
 
 def activate_usuario(db: Session, usuario: Usuario) -> Usuario:
-    """Activa un usuario"""
+    """Activa (o restaura) un usuario y limpia los motivos guardados"""
     usuario.is_active = True
+    usuario.deleted_at = None
+    usuario.motivo_inactivacion = None
+    usuario.fecha_inactivacion = None
+    usuario.motivo_eliminacion = None
     db.commit()
     db.refresh(usuario)
     return usuario
@@ -187,12 +191,10 @@ def contar_administradores_activos(db: Session) -> int:
 # CARGA MASIVA DE USUARIOS
 # ============================================================
 import io
-from datetime import datetime
 
 import pandas as pd
 from sqlalchemy.exc import IntegrityError
 
-from app.core.security import get_password_hash
 
 
 def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dict:

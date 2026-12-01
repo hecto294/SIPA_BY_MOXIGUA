@@ -17,7 +17,9 @@ export const f165Service = {
       try {
         const err = await response.json();
         errorMsg = err.detail || errorMsg;
-      } catch {}
+      } catch {
+        // respuesta sin JSON: se usa el mensaje por defecto
+      }
       throw new Error(errorMsg);
     }
 
@@ -45,7 +47,9 @@ export const f165Service = {
       try {
         const err = await response.json();
         errorMsg = err.detail || errorMsg;
-      } catch {}
+      } catch {
+        // respuesta sin JSON: se usa el mensaje por defecto
+      }
       throw new Error(errorMsg);
     }
 

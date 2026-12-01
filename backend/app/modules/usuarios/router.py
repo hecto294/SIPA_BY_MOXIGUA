@@ -9,8 +9,16 @@ from datetime import datetime
 from app.core.database import get_db
 from app.core.security import get_current_user, require_admin, require_role
 from app.core.constants import Roles
-from app.models import Usuario, Rol
+from app.models import (
+    Usuario,
+    Ficha,
+    ModalidadEP,
+    AsignacionInstructorFicha,
+    EstadoProceso,
+    EstadoSofia,
+)
 from app.modules.usuarios import schemas, crud
+from app.modules.procesos import crud as procesos_crud
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
@@ -52,6 +60,7 @@ def get_my_dashboard(
             "fecha_fin": None, "estado": None, "ficha": None, "programa": None,
             "empresa": None, "momentos_completados": 0, "bitacoras_subidas": 0,
             "certificado_obtenido": 0, "notificaciones": 0,
+            "avance_proceso": 0, "momentos_realizados": 0, "total_momentos": 3,
         }
 
     proceso_id = proceso["proceso_id"]
@@ -76,6 +85,9 @@ def get_my_dashboard(
         {"aid": current_user.id},
     ).mappings().first()
 
+    from app.modules.procesos.crud import calcular_avance_proceso
+    avance = calcular_avance_proceso(db, proceso_id)
+
     return {
         "tiene_proceso": True,
         "proceso_id": proceso_id,
@@ -89,6 +101,10 @@ def get_my_dashboard(
         "bitacoras_subidas": bitacoras["total"] if bitacoras else 0,
         "certificado_obtenido": certificados["total"] if certificados else 0,
         "notificaciones": notificaciones["total"] if notificaciones else 0,
+        # Avance real del proceso (momentos completados / 3), RF-07
+        "avance_proceso": avance["avance"],
+        "momentos_realizados": avance["momentos_completados"],
+        "total_momentos": avance["total_momentos"],
     }
 
 
@@ -470,6 +486,7 @@ def get_usuarios(
     search: Optional[str] = None,
     rol_id: Optional[int] = None,
     is_active: Optional[bool] = True,
+    incluir_inactivos: bool = Query(False, description="Si es true devuelve activos, inactivos y eliminados"),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR))
 ):
@@ -480,11 +497,130 @@ def get_usuarios(
         limit=limit,
         search=search,
         rol_id=rol_id,
-        is_active=is_active
+        is_active=None if incluir_inactivos else is_active
     )
     return usuarios
 
+@router.post(
+    "/registrar-aprendiz",
+    response_model=schemas.RegistrarAprendizResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def registrar_aprendiz(
+    data: schemas.RegistrarAprendizRequest,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR)),
+):
+    """Registra aprendiz + proceso de etapa productiva con ficha/jornada."""
+    if crud.get_usuario_by_email(db, data.email):
+        raise HTTPException(status_code=400, detail="El email ya está registrado")
 
+    if data.documento_identidad and crud.get_usuario_by_documento(db, data.documento_identidad):
+        raise HTTPException(status_code=400, detail="El documento ya está registrado")
+
+    ficha = db.query(Ficha).filter(Ficha.id == data.ficha_id, Ficha.is_active == True).first()
+    if not ficha:
+        raise HTTPException(status_code=404, detail="Ficha no encontrada o inactiva")
+
+    if data.jornada is not None and str(data.jornada).strip():
+        ficha.jornada = str(data.jornada).strip()
+        db.add(ficha)
+
+    instructor_id = data.instructor_id
+    if instructor_id is None:
+        asig = (
+            db.query(AsignacionInstructorFicha)
+            .filter(
+                AsignacionInstructorFicha.ficha_id == ficha.id,
+                AsignacionInstructorFicha.is_active == True,
+            )
+            .order_by(AsignacionInstructorFicha.id.desc())
+            .first()
+        )
+        if not asig:
+            raise HTTPException(
+                status_code=400,
+                detail="La ficha no tiene instructor asignado. Indica instructor_id.",
+            )
+        instructor_id = asig.instructor_id
+
+    instructor = db.query(Usuario).filter(
+        Usuario.id == instructor_id,
+        Usuario.rol_id == Roles.INSTRUCTOR,
+        Usuario.is_active == True,
+    ).first()
+    if not instructor:
+        raise HTTPException(status_code=400, detail="Instructor no válido o inactivo")
+
+    modalidad_id = data.modalidad_id
+    if modalidad_id is None:
+        modalidad = (
+            db.query(ModalidadEP)
+            .filter(ModalidadEP.is_active == True)
+            .order_by(ModalidadEP.id.asc())
+            .first()
+        )
+        if not modalidad:
+            raise HTTPException(status_code=400, detail="No hay modalidades activas. Indica modalidad_id.")
+        modalidad_id = modalidad.id
+    else:
+        modalidad = db.query(ModalidadEP).filter(
+            ModalidadEP.id == modalidad_id, ModalidadEP.is_active == True
+        ).first()
+        if not modalidad:
+            raise HTTPException(status_code=404, detail="Modalidad no encontrada")
+
+    fecha_inicio = data.fecha_inicio or ficha.fecha_inicio
+    fecha_fin = data.fecha_fin or ficha.fecha_fin
+    if fecha_fin < fecha_inicio:
+        raise HTTPException(status_code=400, detail="fecha_fin debe ser >= fecha_inicio")
+
+    usuario_data = {
+        "nombre": data.nombre,
+        "apellido": data.apellido,
+        "email": data.email,
+        "password": data.password,
+        "rol_id": Roles.APRENDIZ,
+        "tipo_documento": data.tipo_documento,
+        "documento_identidad": data.documento_identidad,
+        "telefono": data.telefono,
+    }
+    nuevo_usuario = crud.create_usuario(db, usuario_data)
+
+    try:
+        proceso_data = {
+            "aprendiz_id": nuevo_usuario.id,
+            "ficha_id": ficha.id,
+            "modalidad_id": modalidad_id,
+            "instructor_id": instructor_id,
+            "empresa_id": None,
+            "coordinador_empresa_id": None,
+            "fecha_inicio": fecha_inicio,
+            "fecha_fin": fecha_fin,
+            "estado": EstadoProceso.ACTIVO,
+            "estado_sofia": EstadoSofia.PENDIENTE,
+            "is_active": True,
+            "observaciones": f"Registrado por coordinador/admin id={current_user.id}",
+        }
+        nuevo_proceso = procesos_crud.create_proceso(db, proceso_data)
+    except Exception as e:
+        try:
+            crud.delete_usuario(db, nuevo_usuario)
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"No se pudo crear el proceso: {str(e)}")
+
+    db.refresh(nuevo_usuario)
+    db.refresh(ficha)
+
+    return schemas.RegistrarAprendizResponse(
+        usuario=nuevo_usuario,
+        proceso_id=nuevo_proceso.id,
+        ficha_id=ficha.id,
+        ficha_numero=ficha.numero_ficha,
+        jornada=ficha.jornada,
+        message="Aprendiz registrado y proceso creado correctamente",
+    )
 @router.get("/{usuario_id}", response_model=schemas.UsuarioOut)
 def get_usuario(
     usuario_id: int,
@@ -505,9 +641,14 @@ def get_usuario(
 def create_usuario(
     data: schemas.UsuarioCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_admin)
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR)),
 ):
-    """Crea un nuevo usuario"""
+    """Crea un nuevo usuario. Coordinador solo puede crear aprendices."""
+    if current_user.rol_id == Roles.COORDINADOR and data.rol_id != Roles.APRENDIZ:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El coordinador solo puede registrar aprendices",
+        )
     existing_email = crud.get_usuario_by_email(db, data.email)
     if existing_email:
         raise HTTPException(
@@ -626,6 +767,47 @@ def delete_usuario(
     
     crud.delete_usuario(db, usuario)
     return {"message": "Usuario desactivado exitosamente"}
+
+
+def _obtener_usuario_gestionable(db: Session, usuario_id: int, current_user: Usuario) -> Usuario:
+    if usuario_id == current_user.id:
+        raise HTTPException(status_code=400, detail="No puedes cambiar el estado de tu propio usuario")
+    usuario = crud.get_usuario_by_id(db, usuario_id)
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return usuario
+
+
+@router.patch("/{usuario_id}/inactivar")
+def inactivar_usuario(
+    usuario_id: int,
+    data: schemas.MotivoCambioEstado,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    """Inactiva un usuario sin borrarlo y guarda el motivo (RF-019)."""
+    usuario = _obtener_usuario_gestionable(db, usuario_id, current_user)
+    usuario.is_active = False
+    usuario.motivo_inactivacion = data.motivo.strip()
+    usuario.fecha_inactivacion = datetime.utcnow()
+    db.commit()
+    return {"message": "Usuario inactivado exitosamente"}
+
+
+@router.patch("/{usuario_id}/eliminar")
+def eliminar_usuario_logico(
+    usuario_id: int,
+    data: schemas.MotivoCambioEstado,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin)
+):
+    """Eliminación lógica: el usuario se conserva en la base y puede restaurarse."""
+    usuario = _obtener_usuario_gestionable(db, usuario_id, current_user)
+    usuario.is_active = False
+    usuario.deleted_at = datetime.utcnow()
+    usuario.motivo_eliminacion = data.motivo.strip()
+    db.commit()
+    return {"message": "Usuario eliminado exitosamente"}
 
 
 @router.post("/{usuario_id}/activate")
