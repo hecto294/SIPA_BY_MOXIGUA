@@ -8,14 +8,14 @@ Ciclo de cada defecto: **detectado** (prueba que falla) → **registrado** → *
 
 | ID | Título | Severidad | Módulo | Estado | Issue |
 |---|---|---|---|---|---|
-| DEF-01 | El instructor no podía aprobar ni devolver bitácoras (RF-081) | Alta | Bitácoras | Cerrado | #__ |
-| DEF-02 | Las subidas de archivos se enviaban como JSON | Crítica | Frontend / cliente HTTP | Cerrado | #__ |
-| DEF-03 | Las pruebas del backend compartían datos y usaban otra base | Media | Pruebas | Cerrado | #__ |
-| DEF-04 | Prueba de login fallida con un dato inválido para el formulario | Baja | Pruebas frontend | Cerrado | #__ |
-| DEF-05 | Cambio de contraseña aceptaba contraseñas débiles | Alta | Autenticación | Cerrado | #__ |
-| DEF-06 | La configuración de ESLint no cargaba | Baja | Herramientas | Cerrado | #__ |
-| DEF-07 | Ruta `GET /dashboards/instructor` declarada dos veces | Baja | Dashboards | Cerrado | #__ |
-| DEF-08 | Mensajes de la política de contraseñas con tildes dañadas | Media | Usuarios / Autenticación | Cerrado | #__ |
+| DEF-01 | El instructor no podía aprobar ni devolver bitácoras (RF-081) | Alta | Bitácoras | Cerrado | #53 |
+| DEF-02 | Las subidas de archivos se enviaban como JSON | Crítica | Frontend / cliente HTTP | Cerrado | #54 |
+| DEF-03 | Las pruebas del backend compartían datos y usaban otra base | Media | Pruebas | Cerrado | #55 |
+| DEF-04 | Prueba de login fallida con un dato inválido para el formulario | Baja | Pruebas frontend | Cerrado | #56 |
+| DEF-05 | Cambio de contraseña aceptaba contraseñas débiles | Alta | Autenticación | Cerrado | #57 |
+| DEF-06 | La configuración de ESLint no cargaba | Baja | Herramientas | Cerrado | #58 |
+| DEF-07 | Ruta `GET /dashboards/instructor` declarada dos veces | Baja | Dashboards | Cerrado | #59 |
+| DEF-08 | Mensajes de la política de contraseñas con tildes dañadas | Media | Usuarios / Autenticación | Cerrado | #60 |
 
 Totales: 8 registrados, 8 cerrados, 0 abiertos. 1 crítico, 2 altos, 2 medios, 3 bajos.
 
