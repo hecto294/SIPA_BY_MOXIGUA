@@ -1,66 +1,36 @@
-# Visión de cierre T6 y plan T7 — SIPA
+# Visión de cierre T6 — SIPA by Moxigua
 
-> **BORRADOR para validar con todo el equipo.** Las secciones marcadas con ✏️ deben completarlas o confirmarlas los integrantes; no entregar sin esa revisión.
+**Ficha:** ADSO _______ **Equipo:** SIPA by Moxigua (hecto294, orjueladavid-dotcom, tiagoma1805-alt, DanielToji) **Repo:** https://github.com/hecto294/SIPA_BY_MOXIGUA.git **Fecha:** 2026-12-01 **IoT:** No
 
-## 1. Visión del producto
+## Terminado en T6
 
-SIPA reemplaza el seguimiento manual (hojas de cálculo, correos y formatos en papel) de la etapa productiva de los aprendices del SENA por una sola aplicación web donde coordinadores, instructores, apoyo administrativo y aprendices registran y consultan el avance de cada proceso: alternativa y empresa, bitácoras, momentos de seguimiento, novedades, charlas, documentos y certificación.
+- Backend completo en FastAPI: usuarios, fichas y programas, empresas, procesos de etapa productiva, bitácoras, seguimientos, novedades, charlas, certificados, cartas de presentación, reportes, importación masiva y notificaciones (128 RF)
+- Autenticación JWT con 6 roles (admin, coordinador, instructor, aprendiz, apoyo administrativo, consulta) y recuperación de contraseña con código de un solo uso
+- Validación con Pydantic en todos los esquemas y una política de contraseñas común
+- Revisión de bitácoras por el instructor: aprobar o devolver con observaciones (RF-081)
+- Migraciones versionadas con Alembic (0001 → 0007) y despliegue con Docker Compose
+- Pruebas unitarias, de integración con la base `sipa_test` aislada, de componentes (Vitest) y E2E con Playwright: 60 de backend y 14 de frontend
+- Plan de pruebas, matriz de 55 casos, colección Postman (29 casos, 51 aserciones) y 8 defectos con ciclo completo (issues #53–#60)
+- Cobertura del módulo crítico (autenticación) de 93 %
+- Ruff y ESLint sin errores
+- README con `.env.example` y sección de pruebas
+- Arquitectura documentada con diagramas y API en Swagger (`/docs`)
 
-**Para quién:** coordinación académica, instructores de seguimiento, apoyo administrativo y aprendices en etapa productiva.
+## Se lleva a T7
 
-**Valor:** saber en cualquier momento en qué estado está cada aprendiz, qué está pendiente y quién debe actuar, con evidencias guardadas y reportes listos.
+- 4.° backend: servicio de auditoría en Express + MongoDB que valide el JWT de SIPA (cubre RNF-053)
+- Seguridad para producción: secretos fuera de `docker-compose.yml` (RNF-007, RNF-011), CORS restringido y `DEBUG` apagado (RNF-008, RNF-012), límite de intentos y bloqueo de cuenta (RNF-004, RNF-013), descarga de evidencias solo con sesión (RNF-014)
+- Ley 1581 de protección de datos: aviso y autorización registrada (RNF-056)
+- Copias de seguridad automáticas (RNF-025) y fallo de correo que no detenga la operación (RNF-026)
+- Integración continua en GitHub Actions (RNF-042)
+- Rendimiento: paquete del frontend dividido, paginación en el servidor y tablas virtualizadas (RNF-015, RNF-016, RNF-019, RNF-020)
+- Mejoras de UX: validación en todos los formularios, mensajes claros, adaptación a celular, accesibilidad y pruebas en Firefox y Edge (RNF-031, RNF-034, RNF-036, RNF-037, RNF-049)
+- Cobertura total del backend del 45 % al 70 %
+- IoT no comprometido en T6
 
-## 2. Estado al cierre de T6
+## Riesgos
 
-| Aspecto | Estado |
-|---|---|
-| Requerimientos funcionales | 128 RF evaluados con cumplimiento; RF-081 (revisión de bitácoras por el instructor) completado en el cierre |
-| Requerimientos no funcionales | 55 de 56 cumplidos; pendiente RNF-056 (Ley 1581 de protección de datos) |
-| Pruebas | Backend 60 pruebas (cobertura 45 %, autenticación ≥ 78 %); frontend 14 pruebas; API 29 casos en Postman; E2E con Playwright |
-| Calidad estática | Ruff sin errores; ESLint 0 errores |
-| Defectos | 8 registrados en el cierre, 8 cerrados con prueba de regresión |
-| Documentación | README, arquitectura, plan y matriz de pruebas, registro de defectos, deuda técnica |
-
-✏️ Logros del trimestre que el equipo quiera destacar:
-
-- …
-- …
-
-## 3. Qué no se alcanzó en T6 y por qué
-
-✏️ Completar con el equipo. Puntos detectados en la revisión:
-
-- Cobertura global por debajo de la meta del 70 %.
-- Sin integración continua (GitHub Actions).
-- Cumplimiento de la Ley 1581 (aviso de privacidad y autorización de datos).
-- Trazabilidad: la tabla de auditoría no se llena.
-
-## 4. Objetivos para T7
-
-Propuesta priorizada a partir de la [deuda técnica](../deuda-tecnica.md):
-
-| # | Objetivo | Indicador de éxito | Responsable ✏️ |
-|---|---|---|---|
-| 1 | Preparar el despliegue seguro (secretos fuera del repositorio, `DEBUG=false`, CORS cerrado, límite de intentos en login) | Deuda P1 #1, #2 y #4 cerradas | |
-| 2 | Cumplir la Ley 1581 | Aviso y autorización registrados en el primer ingreso | |
-| 3 | Integración continua | Workflow que corre lint, pruebas y build en cada PR | |
-| 4 | Subir la cobertura del backend | 60 % a mitad de T7, 70 % al cierre | |
-| 5 | Copias de seguridad y restauración probada | Restauración documentada y ejecutada una vez | |
-| 6 | Auditoría de acciones críticas | Registros de creación, edición, inactivación y evaluación | |
-
-## 5. Riesgos para T7
-
-| Riesgo | Probabilidad | Impacto | Mitigación |
-|---|---|---|---|
-| Concentración del conocimiento: la mayoría de los commits los hace un solo integrante | Alta | Alto | Rotación de capas (ver `docs/matriz-rotacion.md`) y revisión cruzada de PR |
-| Cambios sin pruebas rompen funciones existentes (como pasó con DEF-02) | Media | Alto | CI obligatoria y prueba de regresión por cada defecto |
-| ✏️ … | | | |
-
-## 6. Validación
-
-| Integrante | Rol en el equipo ✏️ | Revisó y está de acuerdo (fecha) |
-|---|---|---|
-| hecto294 | | |
-| orjueladavid-dotcom | | |
-| tiagoma1805-alt | | |
-| DanielToji | | |
+- Un solo backend (el proyecto empezó en T5): el 4.° backend compite en tiempo con el despliegue
+- Credenciales y clave JWT dentro del repositorio hasta que se muevan a `.env`
+- Archivos de evidencias guardados en volúmenes de Docker sin copia de seguridad
+- Conocimiento concentrado en un integrante
