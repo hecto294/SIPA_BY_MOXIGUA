@@ -31,3 +31,12 @@ def test_login_fallido_usuario_inactivo(client, db_session, seed_usuarios):
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "Usuario inactivo"
+
+def test_token_formulario_para_swagger(client, seed_usuarios):
+    """El botón Authorize de /docs envía un formulario a /auth/token."""
+    r = client.post("/auth/token", data={"username": "admin@test.com", "password": "Admin123!"})
+    assert r.status_code == 200
+    token = r.json()["access_token"]
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    malo = client.post("/auth/token", data={"username": "admin@test.com", "password": "Mala123!"})
+    assert malo.status_code == 401
