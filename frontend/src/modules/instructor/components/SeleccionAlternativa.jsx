@@ -246,6 +246,36 @@ const SeleccionAlternativa = () => {
     }
   };
 
+  // ==========================================================
+  // F165 POR FICHA (Instructor) - descarga un ZIP
+  // ==========================================================
+  const handleGenerarF165Ficha = async (ficha) => {
+    if (!ficha?.ficha_id) return;
+    try {
+      Swal.fire({
+        title: '📦 Generando F165 de la ficha...',
+        text: 'Esto puede tardar unos segundos.',
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading(),
+      });
+      await f165Service.descargarMasivoPorFicha(ficha.ficha_id);
+      Swal.fire({
+        title: '✅ F165 descargados',
+        text: `Se descargó el ZIP con los F165 de la ficha ${ficha.idFicha}.`,
+        icon: 'success',
+        confirmButtonColor: '#3ca203',
+        timer: 2500,
+      });
+    } catch (err) {
+      Swal.fire({
+        title: '❌ Error',
+        text: err.message || 'No se pudo generar el F165 de la ficha',
+        icon: 'error',
+        confirmButtonColor: '#dc2626',
+      });
+    }
+  };
+
   const getColorAlternativa = (alternativa) => {
     const colores = {
       'Contrato de aprendizaje': '#10b981', 'Contrato de Aprendizaje': '#10b981',
@@ -346,16 +376,29 @@ const SeleccionAlternativa = () => {
                   </span>
                 </div>
               </div>
-              <button
-                onClick={handleAbrirModalNuevo}
-                style={{
-                  background: '#3ca203', color: 'white', border: 'none',
-                  padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold',
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
-                }}
-              >
-                <i className="fas fa-user-plus" /> Agregar aprendiz
-              </button>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  onClick={() => handleGenerarF165Ficha(selectedFicha)}
+                  title="Descargar los F165 de todos los aprendices de esta ficha"
+                  style={{
+                    background: '#dc2626', color: 'white', border: 'none',
+                    padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold',
+                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
+                  }}
+                >
+                  <i className="fas fa-file-archive" /> F165 de la ficha
+                </button>
+                <button
+                  onClick={handleAbrirModalNuevo}
+                  style={{
+                    background: '#3ca203', color: 'white', border: 'none',
+                    padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold',
+                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
+                  }}
+                >
+                  <i className="fas fa-user-plus" /> Agregar aprendiz
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -374,6 +417,7 @@ const SeleccionAlternativa = () => {
                   <th>#</th>
                   <th>Aprendiz</th>
                   <th>Alternativa Seleccionada</th>
+                  <th style={{ textAlign: 'center' }}>Avance</th>
                   <th style={{ textAlign: 'center' }}>Accion</th>
                 </tr>
               </thead>
@@ -407,6 +451,14 @@ const SeleccionAlternativa = () => {
                           </span>
                         )}
                       </td>
+                      <td style={{ textAlign: 'center', minWidth: '110px' }} title={`${aprendiz.momentos_completados || 0} de 3 momentos realizados`}>
+                        <strong style={{ color: (aprendiz.avance || 0) >= 66 ? '#10b981' : (aprendiz.avance || 0) >= 33 ? '#f59e0b' : '#ef4444' }}>
+                          {Math.round(aprendiz.avance || 0)}%
+                        </strong>
+                        <div style={{ height: '6px', background: '#e5e7eb', borderRadius: '999px', marginTop: '4px' }}>
+                          <div style={{ width: `${aprendiz.avance || 0}%`, height: '100%', borderRadius: '999px', background: '#3ca203' }} />
+                        </div>
+                      </td>
                       <td style={{ textAlign: 'center' }}>
                         <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                           {aprendiz.alternativa && aprendiz.empresa ? (
@@ -437,12 +489,31 @@ const SeleccionAlternativa = () => {
                           >
                             <i className="fas fa-file-pdf"></i> F165
                           </button>
+                          <button
+                            onClick={() => navigate('/instructor/proceso/' + aprendiz.proceso_id)}
+                            title="Checklist de documentos y avance"
+                            style={{
+                              background: '#e0f2fe',
+                              color: '#0369a1',
+                              border: 'none',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '12px',
+                              fontWeight: '600',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <i className="fas fa-clipboard-check"></i> Checklist
+                          </button>
                         </div>
                       </td>
                     </tr>
                     {empresaVisible === index && aprendiz.empresa && (
                       <tr className="empresa-row">
-                        <td colSpan="4">
+                        <td colSpan="5">
                           <div className="empresa-panel">
                             <div className="empresa-info-grid">
                               <div className="empresa-item"><span className="empresa-label">Empresa</span><span className="empresa-value">{aprendiz.empresa.nombre}</span></div>

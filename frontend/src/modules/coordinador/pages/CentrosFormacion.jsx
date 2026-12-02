@@ -34,6 +34,55 @@ const CentrosFormacion = () => {
     }
   };
 
+  const handleCrearCentro = async () => {
+    const { value: datos } = await Swal.fire({
+      title: 'Nuevo centro de formación',
+      html: `
+        <div style="text-align:left;display:grid;gap:10px">
+          <label>Código *<input id="cf-codigo" class="swal2-input" style="margin:4px 0;width:100%" maxlength="20" placeholder="Ej: 9547"></label>
+          <label>Nombre *<input id="cf-nombre" class="swal2-input" style="margin:4px 0;width:100%" maxlength="200" placeholder="Nombre del centro"></label>
+          <label>Dirección<input id="cf-direccion" class="swal2-input" style="margin:4px 0;width:100%"></label>
+          <label>Teléfono<input id="cf-telefono" class="swal2-input" style="margin:4px 0;width:100%"></label>
+          <label>Correo de contacto<input id="cf-correo" type="email" class="swal2-input" style="margin:4px 0;width:100%"></label>
+        </div>`,
+      showCancelButton: true,
+      confirmButtonText: 'Crear centro',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#3ca203',
+      focusConfirm: false,
+      preConfirm: () => {
+        const val = (id) => document.getElementById(id).value.trim();
+        const codigo = val('cf-codigo');
+        const nombre = val('cf-nombre');
+        if (!codigo || !nombre) {
+          Swal.showValidationMessage('El código y el nombre son obligatorios');
+          return false;
+        }
+        return {
+          codigo,
+          nombre,
+          direccion: val('cf-direccion') || null,
+          telefono: val('cf-telefono') || null,
+          correo_contacto: val('cf-correo') || null,
+        };
+      },
+    });
+    if (!datos) return;
+
+    try {
+      await centrosFormacionService.crear(datos);
+      await Swal.fire({ icon: 'success', title: 'Centro creado', timer: 1500, showConfirmButton: false });
+      cargarCentros();
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'No se pudo crear el centro',
+        text: err.response?.data?.detail || err.message || 'Error inesperado',
+        confirmButtonColor: '#dc2626',
+      });
+    }
+  };
+
   const handleExpandir = async (centro) => {
     if (expandido === centro.id) {
       setExpandido(null);
@@ -83,6 +132,12 @@ const CentrosFormacion = () => {
           </h2>
           <p>Centros del SENA con programas y fichas de etapa productiva.</p>
         </div>
+        <button
+          onClick={handleCrearCentro}
+          style={{ background: '#3ca203', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+        >
+          <i className="fas fa-plus" /> Nuevo centro
+        </button>
       </div>
 
       {centros.length === 0 ? (

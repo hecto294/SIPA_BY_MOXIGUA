@@ -1,19 +1,24 @@
+import os
+import uuid
+from pathlib import Path
 from typing import Optional
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
 from app.core.constants import Roles
+from app.core.config import settings
+from app.core.file_validation import validate_upload_file
 from app.models import (
+    EvidenciaArchivo,
     Usuario,
     Ficha,
     ModalidadEP,
     Empresa,
     CoordinadorEmpresa,
-    ProcesoEtapaProductiva,
     EstadoProceso,
     EstadoSofia,
     TipoNovedad,
@@ -28,7 +33,7 @@ router = APIRouter(prefix="/procesos", tags=["procesos", "checklist"])
 def crear_proceso(
     proceso: schemas.ProcesoCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR))
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR))
 ):
     aprendiz = db.query(Usuario).filter(
         Usuario.id == proceso.aprendiz_id,
@@ -133,6 +138,22 @@ def listar_procesos(
         limit=limit,
     )
     return result
+
+
+@router.get("/{proceso_id}", response_model=schemas.ProcesoOut)
+def obtener_proceso(
+    proceso_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user)
+):
+    proceso = crud.get_proceso(db, proceso_id)
+    if not proceso:
+        raise HTTPException(status_code=404, detail="Proceso no encontrado")
+    if current_user.rol_id == Roles.INSTRUCTOR and proceso.instructor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="No autorizado para ver este proceso")
+    if current_user.rol_id == Roles.APRENDIZ and proceso.aprendiz_id != current_user.id:
+        raise HTTPException(status_code=403, detail="No autorizado para ver este proceso")
+    return proceso
 
 
 @router.get("/{proceso_id}/avance", response_model=schemas.ProcesoAvance)
@@ -254,7 +275,7 @@ def crear_item_checklist(
     proceso_id: int,
     item: schemas.ChecklistDocumentoCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR))
 ):
     proceso = crud.get_proceso(db, proceso_id)
     if not proceso:
@@ -263,9 +284,18 @@ def crear_item_checklist(
     if current_user.rol_id == Roles.INSTRUCTOR and proceso.instructor_id != current_user.id:
         raise HTTPException(status_code=403, detail="No es el instructor asignado a este proceso")
 
-    existente = crud.get_checklist_item_by_tipo(db, proceso_id, item.tipo_documento)
+    tipo = item.tipo_documento.strip()
+    existente = crud.get_checklist_item_by_tipo(db, proceso_id, tipo)
+    if existente and existente.is_active:
+        raise HTTPException(status_code=400, detail="Ya existe un ítem para ese documento en el checklist")
     if existente:
-        raise HTTPException(status_code=400, detail="Ya existe un checklist para ese tipo de documento")
+        # Se había eliminado (borrado lógico): se reactiva en lugar de violar la restricción única
+        return crud.update_checklist_item(db, existente, {
+            "is_active": True,
+            "estado": item.estado,
+            "evidencia_archivo_id": item.evidencia_archivo_id,
+        })
+    item.tipo_documento = tipo
 
     data = item.model_dump()
     data["proceso_id"] = proceso_id
@@ -303,7 +333,7 @@ def actualizar_item_checklist(
     item_id: int,
     datos: schemas.ChecklistDocumentoUpdate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR))
 ):
     item = crud.get_checklist_item(db, item_id)
     if not item:
@@ -314,7 +344,63 @@ def actualizar_item_checklist(
         raise HTTPException(status_code=403, detail="No autorizado para modificar este checklist")
 
     update_data = datos.model_dump(exclude_unset=True)
+    nuevo_tipo = (update_data.get("tipo_documento") or "").strip()
+    if nuevo_tipo and nuevo_tipo != item.tipo_documento:
+        if crud.get_checklist_item_by_tipo(db, item.proceso_id, nuevo_tipo):
+            raise HTTPException(status_code=400, detail="Ya existe un ítem con ese nombre de documento")
+        update_data["tipo_documento"] = nuevo_tipo
     return crud.update_checklist_item(db, item, update_data)
+
+
+@router.post(
+    "/checklist/{item_id}/evidencia",
+    response_model=schemas.ChecklistDocumentoOut
+)
+async def subir_evidencia_checklist(
+    item_id: int,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR))
+):
+    """Adjunta un archivo (PDF o imagen) a un ítem del checklist y lo marca como ENTREGADO."""
+    item = crud.get_checklist_item(db, item_id)
+    if not item or not item.is_active:
+        raise HTTPException(status_code=404, detail="Item de checklist no encontrado")
+
+    proceso = crud.get_proceso(db, item.proceso_id)
+    if current_user.rol_id == Roles.INSTRUCTOR and proceso.instructor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="No autorizado para modificar este checklist")
+
+    tipos = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}
+    validate_upload_file(
+        archivo,
+        max_size_mb=settings.MAX_UPLOAD_SIZE_MB,
+        allowed_mime_types=set(tipos),
+        allowed_extensions={".pdf", ".jpg", ".jpeg", ".png"},
+    )
+    contenido = await archivo.read()
+    if not contenido:
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
+
+    carpeta = Path(settings.UPLOAD_DIR) / "checklist" / str(item.proceso_id)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    destino = carpeta / f"{uuid.uuid4().hex}{tipos.get(archivo.content_type, '.pdf')}"
+    destino.write_bytes(contenido)
+
+    evidencia = EvidenciaArchivo(
+        nombre_archivo=os.path.basename(archivo.filename or destino.name),
+        ruta_objeto=str(destino),
+        mime_type=archivo.content_type,
+        tamano_bytes=len(contenido),
+        tipo_documento=item.tipo_documento,
+        uploaded_by=current_user.id,
+    )
+    db.add(evidencia)
+    db.flush()
+    return crud.update_checklist_item(db, item, {
+        "evidencia_archivo_id": evidencia.id,
+        "estado": "ENTREGADO",
+    })
 
 
 @router.delete(
@@ -324,7 +410,7 @@ def actualizar_item_checklist(
 def eliminar_item_checklist(
     item_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR))
 ):
     item = crud.get_checklist_item(db, item_id)
     if not item:
@@ -336,6 +422,48 @@ def eliminar_item_checklist(
 
     crud.soft_delete_checklist_item(db, item)
     return None
+
+
+# ================== Medidas formativas y correos de deserción ==================
+@router.get("/{proceso_id}/medidas-formativas", response_model=schemas.MedidasFormativasOut)
+def obtener_medidas_formativas(
+    proceso_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR)),
+):
+    proceso = crud.get_proceso(db, proceso_id)
+    if not proceso:
+        raise HTTPException(status_code=404, detail="Proceso no encontrado")
+    if current_user.rol_id == Roles.INSTRUCTOR and proceso.instructor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="No autorizado para ver este proceso")
+
+    medidas = crud.get_medidas_formativas(db, proceso_id)
+    if not medidas:
+        # Aún no se ha registrado nada: se devuelven los valores por defecto
+        return schemas.MedidasFormativasOut(proceso_id=proceso_id)
+    return medidas
+
+
+@router.put("/{proceso_id}/medidas-formativas", response_model=schemas.MedidasFormativasOut)
+def registrar_medidas_formativas(
+    proceso_id: int,
+    datos: schemas.MedidasFormativasUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR)),
+):
+    """Registra las medidas formativas (SI / NO / PENDIENTE) y el estado de los correos de deserción."""
+    proceso = crud.get_proceso(db, proceso_id)
+    if not proceso:
+        raise HTTPException(status_code=404, detail="Proceso no encontrado")
+
+    data = datos.model_dump(exclude_unset=True)
+    # Si el correo quedó ENVIADO y no se indicó fecha, se toma la de hoy
+    for n in (1, 2):
+        estado = data.get(f"correo_desercion_{n}_estado")
+        estado = estado.value if hasattr(estado, "value") else estado
+        if estado == "ENVIADO" and not data.get(f"fecha_correo_desercion_{n}"):
+            data[f"fecha_correo_desercion_{n}"] = date.today()
+    return crud.guardar_medidas_formativas(db, proceso_id, data)
 
 
 # ================== Evaluación Final ==================
@@ -404,18 +532,36 @@ def crear_novedad(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
+    """
+    Crea una novedad para un proceso.
+    - tipo_novedad: RENUNCIA | INCAPACIDAD | CAMBIO_EMPRESA | PRORROGA | OTRO
+    - fecha_novedad: si no se envía, se usa la fecha de hoy
+    """
     proceso = crud.get_proceso(db, proceso_id)
     if not proceso:
         raise HTTPException(status_code=404, detail="Proceso no encontrado")
 
-    if current_user.rol_id == Roles.INSTRUCTOR and proceso.instructor_id != current_user.id:
-        raise HTTPException(status_code=403, detail="No es el instructor asignado a este proceso")
-    elif current_user.rol_id not in [Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR]:
+    # Permisos
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        if proceso.instructor_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo puedes registrar novedades en los procesos que tienes asignados"
+            )
+    elif current_user.rol_id == Roles.APRENDIZ:
+        if proceso.aprendiz_id != current_user.id:
+            raise HTTPException(status_code=403, detail="No autorizado")
+    elif current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR):
         raise HTTPException(status_code=403, detail="No autorizado para crear novedades")
 
     data = novedad.model_dump()
     data["proceso_id"] = proceso_id
     data["is_active"] = True
+
+    # Fecha por defecto = hoy
+    if not data.get("fecha_novedad"):
+        data["fecha_novedad"] = date.today()
+
     return crud.create_novedad(db, data)
 
 

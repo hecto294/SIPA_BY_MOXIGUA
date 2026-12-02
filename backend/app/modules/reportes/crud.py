@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import List, Dict, Any, Optional
 
-from sqlalchemy import func, and_, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -14,9 +14,6 @@ from app.models import (
     Bitacora,
     EstadoProceso,
     EstadoDocumento,
-    EstadoBitacora,
-    EstadoSofia,
-    TipoDocumento,
     ModalidadEP,
     Empresa,
 )
@@ -315,7 +312,6 @@ def get_dashboard_reportes(db: Session) -> Dict[str, Any]:
     """
     hoy = datetime.utcnow()
     hace_30_dias = hoy - timedelta(days=30)
-    hace_6_meses = hoy - timedelta(days=180)
 
     # ============================================================
     # 1. NUEVOS USUARIOS (último mes)

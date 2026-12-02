@@ -166,8 +166,12 @@ def delete_usuario(db: Session, usuario: Usuario) -> Usuario:
 
 
 def activate_usuario(db: Session, usuario: Usuario) -> Usuario:
-    """Activa un usuario"""
+    """Activa (o restaura) un usuario y limpia los motivos guardados"""
     usuario.is_active = True
+    usuario.deleted_at = None
+    usuario.motivo_inactivacion = None
+    usuario.fecha_inactivacion = None
+    usuario.motivo_eliminacion = None
     db.commit()
     db.refresh(usuario)
     return usuario
@@ -187,12 +191,10 @@ def contar_administradores_activos(db: Session) -> int:
 # CARGA MASIVA DE USUARIOS
 # ============================================================
 import io
-from datetime import datetime
 
 import pandas as pd
 from sqlalchemy.exc import IntegrityError
 
-from app.core.security import get_password_hash
 
 
 def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dict:
@@ -231,6 +233,7 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
     exitosos = 0
     fallidos = 0
     errores = []
+    detalle_advertencias = []
 
     for idx, row in df.iterrows():
         fila_num = int(idx) + 2
@@ -306,6 +309,20 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
                 is_active=True,
             )
 
+            # Advertencia si faltan campos opcionales recomendados
+            if not documento:
+                detalle_advertencias.append({
+                    "fila": fila_num,
+                    "advertencia": "Sin documento_identidad",
+                    "email": email,
+                })
+            if not telefono:
+                detalle_advertencias.append({
+                    "fila": fila_num,
+                    "advertencia": "Sin teléfono",
+                    "email": email,
+                })
+
             # --- SAVEPOINT ---
             nested = db.begin_nested()
             try:
@@ -341,7 +358,9 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
         "total": total,
         "exitosos": exitosos,
         "fallidos": fallidos,
+        "advertencias": len(detalle_advertencias),
         "errores": errores,
+        "detalle_advertencias": detalle_advertencias,
     }
 
 

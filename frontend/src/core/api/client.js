@@ -1,7 +1,20 @@
-﻿// src/core/api/client.js
+// src/core/api/client.js
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 const getToken = () => localStorage.getItem('token');
+
+// FastAPI devuelve `detail` como texto (errores HTTP) o como lista (422 de validación)
+const formatErrorDetail = (detail) => {
+  if (!detail) return '';
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => (d.msg || '').replace(/^Value error, /, ''))
+      .filter(Boolean)
+      .join('. ');
+  }
+  return '';
+};
 
 const handleResponse = async (response) => {
   // 🔥 SOLO redirigir al login si es 401 Y el usuario tenía token
@@ -26,24 +39,28 @@ const handleResponse = async (response) => {
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || error.message || 'Error en la petición');
+    throw new Error(formatErrorDetail(error.detail) || error.message || 'Error en la petición');
   }
   
   if (response.status === 204) return null;
   return response.json();
 };
 
-const getHeaders = (customHeaders = {}) => {
+const getHeaders = (customHeaders = {}, isFormData = false) => {
   const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
     ...customHeaders,
   };
+  // Con FormData el navegador pone el Content-Type (con el boundary) por sí solo
+  if (isFormData) delete headers['Content-Type'];
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
 };
+
+const esFormData = (data) => typeof FormData !== 'undefined' && data instanceof FormData;
 
 const buildUrl = (endpoint, params) => {
   let url = `${API_BASE_URL}${endpoint}`;
@@ -70,8 +87,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'POST',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },
@@ -80,8 +97,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'PUT',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },
@@ -90,8 +107,8 @@ export const apiClient = {
     const url = buildUrl(endpoint, options.params);
     const response = await fetch(url, {
       method: 'PATCH',
-      headers: getHeaders(options.headers),
-      body: JSON.stringify(data),
+      headers: getHeaders(options.headers, esFormData(data)),
+      body: esFormData(data) ? data : JSON.stringify(data),
     });
     return handleResponse(response);
   },

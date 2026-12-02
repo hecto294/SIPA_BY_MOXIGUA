@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
-from app.core.constants import RolesPermisos, Roles
+from app.core.constants import RolesPermisos
 from app.models import Usuario
 from app.modules.empresas import crud, schemas
 

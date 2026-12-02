@@ -1,6 +1,4 @@
-﻿import pytest
-from fastapi.testclient import TestClient
-from unittest.mock import patch
+﻿from unittest.mock import patch
 from datetime import datetime
 from app.models import Usuario
 from app.core.security import get_current_user, require_role

@@ -128,6 +128,7 @@ const ReportesGlobales = () => {
                 <th style={{ textAlign: 'center', padding: '12px', color: '#6b7280' }}>Aprendices</th>
                 <th style={{ textAlign: 'center', padding: '12px', color: '#6b7280' }}>Fecha Inicio</th>
                 <th style={{ textAlign: 'center', padding: '12px', color: '#6b7280' }}>Fecha Fin</th>
+                <th style={{ textAlign: 'center', padding: '12px', color: '#6b7280' }}>Avance</th>
                 <th style={{ textAlign: 'center', padding: '12px', color: '#6b7280' }}>Acción</th>
               </tr>
             </thead>
@@ -140,6 +141,14 @@ const ReportesGlobales = () => {
                   <td style={{ textAlign: 'center', padding: '12px' }}>{f.aprendices || 0}</td>
                   <td style={{ textAlign: 'center', padding: '12px' }}>{formatearFecha(f.fecha_inicio)}</td>
                   <td style={{ textAlign: 'center', padding: '12px' }}>{formatearFecha(f.fecha_fin)}</td>
+                  <td style={{ textAlign: 'center', padding: '12px', minWidth: '120px' }}>
+                    <div style={{ fontWeight: 'bold', fontSize: '13px', color: (f.avance || 0) >= 80 ? '#10b981' : (f.avance || 0) >= 50 ? '#f59e0b' : '#ef4444' }}>
+                      {f.avance || 0}%
+                    </div>
+                    <div style={{ height: '6px', background: '#e5e7eb', borderRadius: '999px', marginTop: '4px' }}>
+                      <div style={{ width: `${f.avance || 0}%`, height: '100%', borderRadius: '999px', background: (f.avance || 0) >= 80 ? '#10b981' : (f.avance || 0) >= 50 ? '#f59e0b' : '#ef4444' }} />
+                    </div>
+                  </td>
                   <td style={{ textAlign: 'center', padding: '12px' }}>
                     <button
                       onClick={() => navigate(`/coordinador/reportes/ficha/${f.id}`)}

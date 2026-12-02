@@ -1,50 +1,8 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
-from app.main import app
-from app.core.database import Base, get_db
+"""
+Pruebas de integración con la base de datos de pruebas.
+Usan las fixtures db_session y client de conftest.py (base sipa_test, aislada por transacción).
+"""
 from app.models import Rol, Usuario
-
-# 🔥 CONFIGURACIÓN DE LA BASE DE DATOS DE PRUEBAS (Puerto 5433)
-# Forzamos el search_path aquí mismo en la URL para que SQLAlchemy busque en etapa_productiva
-TEST_DATABASE_URL = "postgresql+psycopg2://sipa_user:sipa_password@localhost:5433/sipa_test_db?options=-c%20search_path%3Detapa_productiva"
-engine = create_engine(TEST_DATABASE_URL)
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-@pytest.fixture(scope="session", autouse=True)
-def setup_db():
-    """Crea el esquema y las tablas una sola vez para toda la sesión."""
-    with engine.begin() as conn:
-        conn.execute(text("CREATE SCHEMA IF NOT EXISTS etapa_productiva"))
-        conn.execute(text("SET search_path TO etapa_productiva"))
-        # Crear todas las tablas
-        Base.metadata.create_all(bind=conn)
-    yield
-    # Al terminar, podríamos limpiar, pero lo dejamos para la prueba de fuego
-    pass
-
-@pytest.fixture()
-def db_session():
-    session = TestingSessionLocal()
-    try:
-        yield session
-    finally:
-        # Limpieza: Borra los datos creados en esta sesión para no dejar basura
-        session.rollback()
-        session.close()
-
-@pytest.fixture()
-def client(db_session):
-    def override_get_db():
-        try:
-            yield db_session
-        finally:
-            pass
-    app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
 
 # ============================================================
 # 3 TESTS DE INTEGRACIÓN

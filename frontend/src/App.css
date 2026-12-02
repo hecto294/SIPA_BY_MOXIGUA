@@ -20,11 +20,220 @@ body {
 /* Estructura de la página */
 .app-layout { display: flex; flex-direction: column; height: 100vh; }
 .main-body { display: flex; flex: 1; margin-top: 70px; }
-.content-area { 
-  flex: 1; 
-  padding: 30px; 
-  background-color: var(--bg-light); 
-  overflow-y: auto; /* Permite hacer scroll si el contenido es largo */
-  margin-left: 260px; /* Deja espacio para el menú lateral */
-  width: calc(100% - 260px);
+.content-area {
+  background-color: var(--bg-light);
+  padding: 30px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.main-body {
+  margin-top: 70px !important; /* Baja el contenido justo debajo del header verde */
+  padding-top: 20px !important; /* Da un poco más de aire */
+  overflow: visible !important; /* Evita que se corte la miga de pan */
+}
+
+.content-area {
+  margin-left: 260px !important; /* Mantiene el espacio del menú lateral */
+  width: calc(100% - 260px) !important; /* Ajusta el ancho para que no se desborde */
+  padding: 20px 30px !important; 
+  margin-top: 0 !important;
+}
+
+.main-body {
+  margin-top: 70px !important; /* Justo debajo del header */
+  padding-top: 0 !important; /* Quitar espacio extra */
+  overflow: visible !important; 
+}
+
+.content-area {
+  margin-left: 260px !important; 
+  width: calc(100% - 260px) !important; 
+  padding: 20px 30px !important; /* 20px de padding arriba para la miga de pan */
+  margin-top: 0 !important;
+  height: calc(100vh - 70px) !important; /* Ajustar altura de la pantalla */
+  overflow-y: auto !important;
+}
+
+.main-body {
+  display: flex !important;
+  width: 100% !important;
+  margin-top: 70px !important;
+  padding: 0 !important;
+  overflow-x: hidden !important;
+}
+
+.content-area {
+  flex: 1 !important; /* Ocupa todo el espacio restante */
+  width: auto !important; 
+  margin-left: 0 !important; /* Quita el margen que lo empuja al centro */
+  margin-top: 0 !important;
+  padding: 20px 30px !important;
+  height: calc(100vh - 70px) !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+}
+
+.main-body {
+  display: flex !important;
+  flex: 1 !important;
+  width: 100% !important;
+  margin-top: 70px !important;
+  padding: 0 !important;
+}
+
+.content-area {
+  flex: 1 !important; 
+  padding: 20px 30px !important;
+  height: calc(100vh - 70px) !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+/* Arreglo para que el Admin no se monte debajo del menú */
+.content-area {
+  margin-left: 260px !important;
+  width: calc(100% - 260px) !important;
+  margin-top: 70px !important;
+  padding: 30px !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+}
+
+/* 1. Fijar el Header verde arriba */
+.app-header {
+  position: fixed !important;
+  top: 0 !important;
+  width: 100% !important;
+  z-index: 1000 !important;
+}
+
+/* 2. Fijar el menú lateral (tanto para Admin como Coordinador) */
+.sidebar {
+  position: fixed !important;
+  top: 70px !important; /* Empieza justo debajo del header */
+  height: calc(100vh - 70px) !important;
+  overflow-y: auto !important;
+  z-index: 999 !important;
+}
+
+
+/* =========================================
+
+/* =========================================
+
+/* =========================================
+
+/* =========================================
+
+/* =========================================
+   ARREGLO REAL (USANDO LAS CLASES CORRECTAS)
+   ========================================= */
+
+/* 1. Quitar espacios del navegador y evitar scroll general */
+html, body, #root, .app-layout {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  overflow: hidden !important;
+}
+
+/* 2. El Header Fijo */
+header, .Header, .app-header {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 70px !important;
+  z-index: 1000 !important;
+}
+
+/* 3. El menú real (sipa-sidebar) pegado a la izquierda */
+.sipa-sidebar {
+  position: fixed !important;
+  top: 70px !important; /* Debajo del header */
+  left: 0 !important;   /* Pegado al borde izquierdo */
+  width: 260px !important;
+  height: calc(100vh - 70px) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 999 !important;
+}
+
+/* 4. El contenedor principal (empieza debajo del header) */
+.main-body {
+  display: flex !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  margin-top: 70px !important;
+  height: calc(100vh - 70px) !important;
+  width: 100% !important;
+}
+
+/* 5. El contenido pegado al menú */
+.content-area {
+  flex: 1 !important;
+  margin-left: 260px !important; /* Empuja justo al lado del menú */
+  width: calc(100% - 260px) !important;
+  padding: 15px 30px 30px 30px !important;
+  height: 100% !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+}
+
+/* 6. Ocultar la barra de scroll del contenido */
+.content-area::-webkit-scrollbar { display: none !important; }
+.content-area { -ms-overflow-style: none !important; scrollbar-width: none !important; }
+
+/* =========================================
+   AJUSTE DE LA MIGA DE PAN (PEGADA PERO SIN CORTAR)
+   ========================================= */
+
+.content-area {
+  /* 10px es el espacio justo para que el texto respire y no lo tape la barra verde */
+  padding-top: 10px !important; 
+}
+
+/* Quitar el espacio superior del contenedor */
+.content-area {
+  padding-top: 0 !important; 
+}
+
+/* Darle un margen superior a la miga de pan para que se vea bien */
+.content-area > div > div:first-child,
+.content-area > nav,
+.content-area > .breadcrumb {
+  margin-top: 15px !important; /* Esto sube la miga casi al límite de la barra verde */
+}
+
+/* =========================================
+   CORRECCIÓN FINAL: PEGAR MIGA DE PAN AL HEADER
+   ========================================= */
+
+/* 1. Ajustar la altura del header si es más grande */
+header, .Header, .app-header {
+  height: 80px !important; /* Cambia esto si tu header mide más */
+}
+
+/* 2. Ajustar el contenedor principal a la nueva altura */
+.main-body {
+  margin-top: 80px !important; /* Debe ser igual a la altura del header */
+  height: calc(100vh - 80px) !important;
+}
+
+/* 3. Quitar TODO el padding superior del contenido */
+.content-area {
+  padding-top: 0 !important; 
+  margin-top: 0 !important;
+}
+
+/* 4. Pegar la miga de pan arriba (con solo 5px para que no se corte la letra) */
+.content-area > div > div:first-child,
+.content-area > nav,
+.content-area > .breadcrumb,
+.content-area > .breadcrumbs {
+  margin-top: 5px !important; 
+  padding-top: 0 !important;
 }

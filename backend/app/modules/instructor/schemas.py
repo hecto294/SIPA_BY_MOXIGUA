@@ -115,6 +115,8 @@ class InstructorAprendizAlternativa(BaseModel):
     nombre: str
     alternativa: Optional[str] = None
     empresa: Optional[InstructorEmpresaDetalle] = None
+    avance: float = 0
+    momentos_completados: int = 0
 
 
 class InstructorFichaAlternativa(BaseModel):

@@ -2,6 +2,11 @@
 
 .cf-header {
   margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .cf-header-titulo h2 {

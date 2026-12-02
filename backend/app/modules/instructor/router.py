@@ -2,15 +2,17 @@ import os
 import shutil
 from datetime import datetime as dt
 from typing import List, Optional
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.constants import Roles
 from app.models import Usuario, Empresa
+from app.modules.procesos.crud import calcular_avance_proceso
+from app.modules.bitacoras.router import calcular_bimestre
 from app.modules.instructor.schemas import (
     InstructorEmpresaOut,
     InstructorEmpresaCreate,
@@ -20,8 +22,6 @@ from app.modules.instructor.schemas import (
     InstructorCharlaUpdate,
     InstructorEvidenciaOut,
     InstructorHistorialOut,
-    InstructorEmpresaDetalle,
-    InstructorAprendizAlternativa,
     InstructorFichaAlternativa,
     InstructorAsignarAlternativaIn,
 )
@@ -29,30 +29,48 @@ from app.modules.instructor.schemas import (
 router = APIRouter(prefix="/instructor", tags=["Instructor"])
 
 
-# ============================================================
-# EMPRESAS
-# ============================================================
 @router.get("/empresas/{instructor_id}", response_model=List[InstructorEmpresaOut])
 def empresas_del_instructor(
     instructor_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    """
+    Lista las empresas con las que trabaja el instructor
+    (empresas asociadas a sus procesos activos).
+    """
+    # Permisos: el instructor solo puede ver las suyas
+    if current_user.rol_id == Roles.INSTRUCTOR and current_user.id != instructor_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo puedes consultar las empresas de tu propio usuario",
+        )
+    if current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR):
+        raise HTTPException(status_code=403, detail="No autorizado")
+
     query = text("""
         SELECT 
-            e.id, e.razon_social, e.nit, e.direccion, e.telefono,
-            e.correo_contacto, e.arl, e.is_active,
+            e.id,
+            e.razon_social,
+            e.nit,
+            e.direccion,
+            e.telefono,
+            e.correo_contacto,
+            e.arl,
+            e.is_active,
             COUNT(DISTINCT p.aprendiz_id) AS aprendices_count
         FROM etapa_productiva.procesos_etapa_productiva p
         JOIN etapa_productiva.empresas e ON e.id = p.empresa_id
         WHERE p.instructor_id = :instructor_id
           AND p.is_active = true
-          AND e.is_active = true
+          AND (e.is_active = true OR e.is_active IS NULL)
+          AND (e.deleted_at IS NULL)
         GROUP BY e.id, e.razon_social, e.nit, e.direccion, e.telefono,
                  e.correo_contacto, e.arl, e.is_active
         ORDER BY e.razon_social
     """)
-    return [dict(r) for r in db.execute(query, {"instructor_id": instructor_id}).mappings().all()]
+    rows = db.execute(query, {"instructor_id": instructor_id}).mappings().all()
+    return [dict(r) for r in rows]
 
 
 @router.post("/empresas", response_model=InstructorEmpresaOut, status_code=201)
@@ -61,22 +79,43 @@ def crear_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    existe = db.query(Empresa).filter(Empresa.nit == data.nit).first()
+    """
+    Crea una nueva empresa.
+    Disponible para Instructor, Coordinador y Admin.
+    """
+    if current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR, Roles.INSTRUCTOR):
+        raise HTTPException(status_code=403, detail="No autorizado para crear empresas")
+
+    existe = db.query(Empresa).filter(
+        Empresa.nit == data.nit,
+        Empresa.is_active == True,
+    ).first()
     if existe:
         raise HTTPException(status_code=400, detail="Ya existe una empresa con ese NIT")
+
     nueva = Empresa(
-        razon_social=data.razon_social, nit=data.nit,
-        direccion=data.direccion, telefono=data.telefono,
-        correo_contacto=data.correo_contacto, arl=data.arl, is_active=True,
+        razon_social=data.razon_social,
+        nit=data.nit,
+        direccion=data.direccion,
+        telefono=data.telefono,
+        correo_contacto=str(data.correo_contacto) if data.correo_contacto else None,
+        arl=data.arl,
+        is_active=True,
     )
     db.add(nueva)
     db.commit()
     db.refresh(nueva)
+
     return {
-        "id": nueva.id, "razon_social": nueva.razon_social, "nit": nueva.nit,
-        "direccion": nueva.direccion, "telefono": nueva.telefono,
-        "correo_contacto": nueva.correo_contacto, "arl": nueva.arl,
-        "is_active": nueva.is_active, "aprendices_count": 0,
+        "id": nueva.id,
+        "razon_social": nueva.razon_social,
+        "nit": nueva.nit,
+        "direccion": nueva.direccion,
+        "telefono": nueva.telefono,
+        "correo_contacto": nueva.correo_contacto,
+        "arl": nueva.arl,
+        "is_active": nueva.is_active,
+        "aprendices_count": 0,
     }
 
 
@@ -87,29 +126,77 @@ def actualizar_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    empresa = db.query(Empresa).filter(Empresa.id == empresa_id).first()
+    """
+    Actualiza una empresa.
+    - Instructor: solo si tiene al menos un proceso activo con esa empresa.
+    - Admin / Coordinador: pueden actualizar cualquiera.
+    """
+    empresa = db.query(Empresa).filter(
+        Empresa.id == empresa_id,
+        Empresa.is_active == True,
+    ).first()
     if not empresa:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
+
+    # Validar permiso del instructor
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        tiene_proceso = db.execute(
+            text("""
+                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
+                WHERE instructor_id = :iid
+                  AND empresa_id = :eid
+                  AND is_active = true
+                LIMIT 1
+            """),
+            {"iid": current_user.id, "eid": empresa_id},
+        ).first()
+        if not tiene_proceso:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo puedes editar empresas con las que trabajas (procesos asignados)",
+            )
+    elif current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR):
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    # Validar NIT único si se cambia
     if data.nit and data.nit != empresa.nit:
-        existe = db.query(Empresa).filter(Empresa.nit == data.nit).first()
+        existe = db.query(Empresa).filter(
+            Empresa.nit == data.nit,
+            Empresa.id != empresa_id,
+            Empresa.is_active == True,
+        ).first()
         if existe:
             raise HTTPException(status_code=400, detail="Ya existe otra empresa con ese NIT")
-    for key, value in data.model_dump(exclude_unset=True).items():
+
+    update_data = data.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        if key == "correo_contacto" and value is not None:
+            value = str(value)
         setattr(empresa, key, value)
+
     db.commit()
     db.refresh(empresa)
-    count = db.execute(
-        text("""SELECT COUNT(DISTINCT aprendiz_id) AS total
-                FROM etapa_productiva.procesos_etapa_productiva
-                WHERE empresa_id = :empresa_id AND is_active = true"""),
-        {"empresa_id": empresa_id},
+
+    # Contar aprendices actuales
+    count_row = db.execute(
+        text("""
+            SELECT COUNT(DISTINCT aprendiz_id) AS total
+            FROM etapa_productiva.procesos_etapa_productiva
+            WHERE empresa_id = :eid AND is_active = true
+        """),
+        {"eid": empresa_id},
     ).mappings().first()
+
     return {
-        "id": empresa.id, "razon_social": empresa.razon_social, "nit": empresa.nit,
-        "direccion": empresa.direccion, "telefono": empresa.telefono,
-        "correo_contacto": empresa.correo_contacto, "arl": empresa.arl,
+        "id": empresa.id,
+        "razon_social": empresa.razon_social,
+        "nit": empresa.nit,
+        "direccion": empresa.direccion,
+        "telefono": empresa.telefono,
+        "correo_contacto": empresa.correo_contacto,
+        "arl": empresa.arl,
         "is_active": empresa.is_active,
-        "aprendices_count": count["total"] if count else 0,
+        "aprendices_count": count_row["total"] if count_row else 0,
     }
 
 
@@ -119,16 +206,53 @@ def eliminar_empresa_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    empresa = db.query(Empresa).filter(Empresa.id == empresa_id).first()
+    """
+    Soft-delete de una empresa.
+    - Instructor: solo si tiene procesos con esa empresa y no tiene aprendices activos.
+    - Admin / Coordinador: pueden eliminar.
+    """
+    empresa = db.query(Empresa).filter(
+        Empresa.id == empresa_id,
+        Empresa.is_active == True,
+    ).first()
     if not empresa:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
+
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        tiene_proceso = db.execute(
+            text("""
+                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
+                WHERE instructor_id = :iid
+                  AND empresa_id = :eid
+                  AND is_active = true
+                LIMIT 1
+            """),
+            {"iid": current_user.id, "eid": empresa_id},
+        ).first()
+        if not tiene_proceso:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo puedes eliminar empresas con las que trabajas",
+            )
+    elif current_user.rol_id not in (Roles.ADMIN, Roles.COORDINADOR):
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    # Evitar borrar si hay procesos activos
     activos = db.execute(
-        text("""SELECT COUNT(*) AS total FROM etapa_productiva.procesos_etapa_productiva
-                WHERE empresa_id = :empresa_id AND is_active = true"""),
-        {"empresa_id": empresa_id},
+        text("""
+            SELECT COUNT(*) AS total
+            FROM etapa_productiva.procesos_etapa_productiva
+            WHERE empresa_id = :eid AND is_active = true
+        """),
+        {"eid": empresa_id},
     ).mappings().first()
+
     if activos and activos["total"] > 0:
-        raise HTTPException(status_code=400, detail=f"No se puede eliminar: tiene {activos['total']} aprendiz(es) activo(s)")
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se puede eliminar: hay {activos['total']} proceso(s) activo(s) con esta empresa",
+        )
+
     empresa.is_active = False
     db.commit()
     return None
@@ -488,12 +612,15 @@ def seleccion_alternativa_instructor(
                 "estado": r["estado"],
             }
 
+        avance = calcular_avance_proceso(db, r["proceso_id"])
         fichas[fid]["aprendices"].append({
             "proceso_id": r["proceso_id"],
             "aprendiz_id": r["aprendiz_id"],
             "nombre": r["nombre"],
             "alternativa": r["alternativa"],
             "empresa": empresa,
+            "avance": avance["avance"],
+            "momentos_completados": avance["momentos_completados"],
         })
         fichas[fid]["total_aprendices"] += 1
 
@@ -522,11 +649,15 @@ def asignar_alternativa(
 ):
     """Asigna modalidad, empresa y fechas a un proceso."""
     existe = db.execute(
-        text("SELECT id FROM etapa_productiva.procesos_etapa_productiva WHERE id = :id"),
+        text("SELECT id, instructor_id FROM etapa_productiva.procesos_etapa_productiva WHERE id = :id"),
         {"id": proceso_id},
     ).mappings().first()
     if not existe:
         raise HTTPException(status_code=404, detail="Proceso no encontrado")
+    if current_user.rol_id == Roles.INSTRUCTOR and existe["instructor_id"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Este aprendiz no pertenece a sus fichas")
+    if current_user.rol_id == Roles.APRENDIZ:
+        raise HTTPException(status_code=403, detail="No autorizado")
 
     updates = ["modalidad_id = :modalidad_id"]
     params = {"id": proceso_id, "modalidad_id": data.modalidad_id}
@@ -592,6 +723,27 @@ def crear_proceso_instructor(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    if current_user.rol_id == Roles.APRENDIZ:
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    # El instructor solo crea procesos a su nombre y en fichas propias
+    instructor_id = data.instructor_id
+    if current_user.rol_id == Roles.INSTRUCTOR:
+        instructor_id = current_user.id
+        ficha_propia = db.execute(
+            text("""
+                SELECT 1 FROM etapa_productiva.asignaciones_instructor_ficha
+                WHERE ficha_id = :ficha_id AND instructor_id = :instructor_id
+                UNION
+                SELECT 1 FROM etapa_productiva.procesos_etapa_productiva
+                WHERE ficha_id = :ficha_id AND instructor_id = :instructor_id
+                LIMIT 1
+            """),
+            {"ficha_id": data.ficha_id, "instructor_id": instructor_id},
+        ).first()
+        if not ficha_propia:
+            raise HTTPException(status_code=403, detail="Solo puede crear procesos en sus propias fichas")
+
     aprendiz = db.execute(
         text("SELECT id FROM etapa_productiva.usuarios WHERE id = :id AND rol_id = 4 AND is_active = true"),
         {"id": data.aprendiz_id},
@@ -631,7 +783,7 @@ def crear_proceso_instructor(
                 "ficha_id": data.ficha_id,
                 "modalidad_id": data.modalidad_id,
                 "empresa_id": data.empresa_id,
-                "instructor_id": data.instructor_id,
+                "instructor_id": instructor_id,
                 "fecha_inicio": data.fecha_inicio,
                 "fecha_fin": data.fecha_fin,
             },
@@ -740,7 +892,8 @@ def bitacoras_del_instructor(
             u.documento_identidad AS aprendiz_documento,
             f.id AS ficha_id,
             f.numero_ficha,
-            pf.nombre AS programa
+            pf.nombre AS programa,
+            p.fecha_inicio AS proceso_fecha_inicio
         FROM etapa_productiva.bitacoras b
         JOIN etapa_productiva.procesos_etapa_productiva p ON p.id = b.proceso_id
         JOIN etapa_productiva.usuarios u ON u.id = p.aprendiz_id
@@ -749,6 +902,7 @@ def bitacoras_del_instructor(
         WHERE p.instructor_id = :instructor_id
           AND p.is_active = true
           AND b.is_active = true
+          AND b.estado::text <> 'BORRADOR'
         ORDER BY f.numero_ficha, u.nombre, b.periodo_reportado
     """)
     rows = db.execute(query, {"instructor_id": instructor_id}).mappings().all()
@@ -774,19 +928,10 @@ def bitacoras_del_instructor(
                 "bitacoras": {},
             }
 
-        periodo = r["periodo_reportado"]
-        try:
-            mes = int(periodo.split("-")[1])
-            if mes <= 4:
-                bimestre_key = "bimestre1"
-            elif mes <= 8:
-                bimestre_key = "bimestre2"
-            elif mes <= 10:
-                bimestre_key = "bimestre3"
-            else:
-                bimestre_key = "bimestre4"
-        except Exception:
-            bimestre_key = "bimestre1"
+        # Bimestre contado desde el inicio del proceso (meses 1-2, 3-4, 5-6)
+        bimestre_key = "bimestre" + str(
+            calcular_bimestre(r["periodo_reportado"], r.get("proceso_fecha_inicio"))
+        )
 
         if bimestre_key not in fichas[fid]["aprendices"][aid]["bitacoras"]:
             fichas[fid]["aprendices"][aid]["bitacoras"][bimestre_key] = []
@@ -817,7 +962,7 @@ def bitacoras_del_instructor(
             "id": r["bitacora_id"],
             "numero_bitacora": r["numero_bitacora"],
             "periodo_reportado": r["periodo_reportado"],
-            "fecha": periodo,
+            "fecha": r["periodo_reportado"],
             "titulo": r["titulo"],
             "descripcion": r["titulo"],
             "contenido": r["contenido"],
@@ -1001,3 +1146,66 @@ async def subir_reporte_final(
         "ruta": result["ruta_objeto"],
         "tipo": result["mime_type"],
     }
+
+@router.get("/eventos")
+def get_eventos_instructor(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """
+    RF-097: Retorna todos los eventos (reuniones, charlas) del instructor autenticado.
+    Si hay un error, devuelve una lista vacía para no romper el frontend.
+    """
+    eventos = []
+
+    try:
+        from app.models import ReunionSeguimiento, ProcesoEtapaProductiva
+        # 1. Reuniones de seguimiento
+        reuniones = db.query(ReunionSeguimiento).filter(
+            ReunionSeguimiento.instructor_id == current_user.id,
+            ReunionSeguimiento.is_active == True
+        ).all()
+        
+        for r in reuniones:
+            proceso = db.query(ProcesoEtapaProductiva).filter(ProcesoEtapaProductiva.id == r.proceso_id).first()
+            ficha_num = proceso.ficha.numero_ficha if (proceso and proceso.ficha) else "N/A"
+            fecha_evento = r.fecha_programada or r.fecha_realizada
+            fecha_str = fecha_evento.strftime("%Y-%m-%d") if fecha_evento else None
+            momento_str = r.momento.value if hasattr(r.momento, 'value') else str(r.momento)
+            
+            eventos.append({
+                "id": f"reunion-{r.id}",
+                "tipo": "Reunión de Seguimiento",
+                "titulo": f"Momento: {momento_str}",
+                "fecha": fecha_str,
+                "descripcion": r.observaciones or f"Reunión de seguimiento para la ficha {ficha_num}",
+                "ficha": ficha_num,
+                "estado": "Completado" if r.fecha_realizada else "Pendiente"
+            })
+    except Exception as e:
+        print(f"Error cargando reuniones: {e}")
+
+    try:
+        from app.models import Charla
+        # 2. Charlas programadas
+        charlas = db.query(Charla).filter(
+            Charla.instructor_id == current_user.id,
+            Charla.is_active == True
+        ).all()
+        
+        for c in charlas:
+            fecha_str = c.fecha_programada.strftime("%Y-%m-%d") if c.fecha_programada else None
+            eventos.append({
+                "id": f"charla-{c.id}",
+                "tipo": "Charla",
+                "titulo": getattr(c, 'titulo', 'Charla Programada'),
+                "fecha": fecha_str,
+                "descripcion": getattr(c, 'descripcion', 'Charla de formación'),
+                "ficha": "Varias",
+                "estado": "Programada"
+            })
+    except Exception:
+        # Si el modelo Charla no existe o falla, ignoramos sin romper
+        pass
+
+    return eventos

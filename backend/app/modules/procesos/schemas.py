@@ -3,14 +3,20 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import EstadoProceso, EstadoSofia, EstadoDocumento, TipoNovedad
+from app.models import (
+    EstadoProceso,
+    EstadoSofia,
+    EstadoDocumento,
+    TipoNovedad,
+    EstadoMedidaFormativa,
+    EstadoCorreoDesercion,
+)
 
 
 # ================== Proceso Etapa Productiva ==================
 class ProcesoBase(BaseModel):
     aprendiz_id: int
     ficha_id: int
-    # 🔥 AHORA OPCIONAL: puede ser NULL en la BD
     modalidad_id: Optional[int] = None
     empresa_id: Optional[int] = None
     coordinador_empresa_id: Optional[int] = None
@@ -53,7 +59,6 @@ class ProcesoOut(BaseModel):
     id: int
     aprendiz_id: int
     ficha_id: int
-    # 🔥 AHORA OPCIONAL: puede ser NULL en la BD
     modalidad_id: Optional[int] = None
     empresa_id: Optional[int] = None
     coordinador_empresa_id: Optional[int] = None
@@ -69,7 +74,6 @@ class ProcesoOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    # Campos calculados para el frontend
     aprendiz_nombre: Optional[str] = None
     aprendiz_email: Optional[str] = None
     aprendiz_documento: Optional[str] = None
@@ -106,14 +110,14 @@ class ChecklistDocumentoOut(ChecklistDocumentoBase):
     proceso_id: int
     is_active: bool
     created_at: datetime
-    updated_at: datetime
+    updated_at: Optional[datetime] = None
 
 
 # ================== Evaluación Final ==================
 class EvaluacionFinalUpdate(BaseModel):
+    estado_sofia: Optional[EstadoSofia] = None
     nota_empresa: Optional[float] = Field(None, ge=0, le=10)
     nota_instructor: Optional[float] = Field(None, ge=0, le=10)
-    estado_sofia: Optional[EstadoSofia] = None
     estado: Optional[EstadoProceso] = None
     observaciones: Optional[str] = Field(None, max_length=1000)
 
@@ -122,20 +126,19 @@ class EvaluacionFinalOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    estado: EstadoProceso
     estado_sofia: EstadoSofia
     nota_empresa: Optional[float] = None
     nota_instructor: Optional[float] = None
+    estado: EstadoProceso
     observaciones: Optional[str] = None
-    updated_at: datetime
 
 
 # ================== Novedades de Proceso ==================
 class NovedadProcesoBase(BaseModel):
     tipo_novedad: TipoNovedad
-    fecha_novedad: date
+    fecha_novedad: Optional[date] = None          # Opcional → backend pone hoy si no viene
     descripcion: str = Field(..., min_length=5, max_length=2000)
-    documento_soporte_url: Optional[str] = Field(None, max_length=500)
+    documento_soporte_url: Optional[str] = None
 
 
 class NovedadProcesoCreate(NovedadProcesoBase):
@@ -146,7 +149,7 @@ class NovedadProcesoUpdate(BaseModel):
     tipo_novedad: Optional[TipoNovedad] = None
     fecha_novedad: Optional[date] = None
     descripcion: Optional[str] = Field(None, min_length=5, max_length=2000)
-    documento_soporte_url: Optional[str] = Field(None, max_length=500)
+    documento_soporte_url: Optional[str] = None
     is_active: Optional[bool] = None
 
 
@@ -157,12 +160,41 @@ class NovedadProcesoOut(NovedadProcesoBase):
     proceso_id: int
     is_active: bool
     created_at: datetime
-    updated_at: datetime
+    updated_at: Optional[datetime] = None
 
-
-# ================== Avance del Proceso ==================
+    # ================== Avance de Proceso ==================
 class ProcesoAvance(BaseModel):
     proceso_id: int
     avance: float
     momentos_completados: int
-    total_momentos: int = 3
+    total_momentos: int
+
+
+# ================== Medidas formativas y correos de deserción ==================
+class MedidasFormativasUpdate(BaseModel):
+    llamado_atencion_estado: Optional[EstadoMedidaFormativa] = None
+    plan_mejoramiento_estado: Optional[EstadoMedidaFormativa] = None
+    correo_desercion_1_estado: Optional[EstadoCorreoDesercion] = None
+    correo_desercion_2_estado: Optional[EstadoCorreoDesercion] = None
+    fecha_llamado_atencion: Optional[date] = None
+    fecha_plan_mejoramiento: Optional[date] = None
+    fecha_correo_desercion_1: Optional[date] = None
+    fecha_correo_desercion_2: Optional[date] = None
+    observaciones: Optional[str] = Field(None, max_length=2000)
+
+
+class MedidasFormativasOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: Optional[int] = None
+    proceso_id: int
+    llamado_atencion_estado: str = "PENDIENTE"
+    plan_mejoramiento_estado: str = "PENDIENTE"
+    correo_desercion_1_estado: str = "NO_APLICA"
+    correo_desercion_2_estado: str = "NO_APLICA"
+    fecha_llamado_atencion: Optional[date] = None
+    fecha_plan_mejoramiento: Optional[date] = None
+    fecha_correo_desercion_1: Optional[date] = None
+    fecha_correo_desercion_2: Optional[date] = None
+    observaciones: Optional[str] = None
+    updated_at: Optional[datetime] = None

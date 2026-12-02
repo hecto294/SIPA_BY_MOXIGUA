@@ -1,10 +1,8 @@
-import pytest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.main import app
 from app.models import Usuario
 from app.core.security import get_current_user, require_role
-import app.core.security as security_module
 
 client = TestClient(app)
 

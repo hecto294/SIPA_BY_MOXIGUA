@@ -68,7 +68,8 @@ describe('Login', () => {
       screen.getByLabelText(/correo electrónico/i),
       'malo@test.com'
     )
-    await user.type(screen.getByLabelText(/^contraseña$/i), 'wrong')
+    // Debe tener al menos 6 caracteres: con menos, el formulario no deja enviar
+    await user.type(screen.getByLabelText(/^contraseña$/i), 'Incorrecta1')
     await user.click(getSubmitButton())
 
     expect(await screen.findByRole('alert')).toHaveTextContent(

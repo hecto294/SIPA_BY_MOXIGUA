@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -9,9 +9,7 @@ from app.core.constants import Roles, RolesPermisos
 from app.models import (
     Usuario,
     ProcesoEtapaProductiva,
-    ReunionSeguimiento,
     MomentoReunion,
-    EvidenciaArchivo,
 )
 from app.modules.seguimientos import crud, schemas
 
@@ -182,7 +180,7 @@ def actualizar_reunion(
     reunion_id: int,
     datos: schemas.ReunionSeguimientoUpdate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Usuario = Depends(require_role(*RolesPermisos.SEGUIMIENTO))
 ):
     """
     Actualiza una reunión de seguimiento.
@@ -241,7 +239,7 @@ def actualizar_reunion(
 def eliminar_reunion(
     reunion_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Usuario = Depends(require_role(*RolesPermisos.SEGUIMIENTO))
 ):
     """
     Desactiva una reunión (soft delete).

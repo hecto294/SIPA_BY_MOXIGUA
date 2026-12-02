@@ -25,6 +25,31 @@ export const userService = {
     return await apiClient.delete(API_ENDPOINTS.USUARIOS.DELETE(id));
   },
 
+  getRoles: async () => {
+    return await apiClient.get(API_ENDPOINTS.USUARIOS.ROLES);
+  },
+
+  // ============ ESTADO (RF-019): inactivar / eliminar / reactivar ============
+
+  // Lista todos los usuarios: activos, inactivos y eliminados
+  getAllUsersConInactivos: async () => {
+    return await apiClient.get(API_ENDPOINTS.USUARIOS.GET_ALL, {
+      params: { incluir_inactivos: true, limit: 500 },
+    });
+  },
+
+  inactivarUser: async (id, motivo) => {
+    return await apiClient.patch(API_ENDPOINTS.USUARIOS.INACTIVAR(id), { motivo });
+  },
+
+  eliminarUser: async (id, motivo) => {
+    return await apiClient.patch(API_ENDPOINTS.USUARIOS.ELIMINAR(id), { motivo });
+  },
+
+  reactivarUser: async (id) => {
+    return await apiClient.post(API_ENDPOINTS.USUARIOS.ACTIVATE(id));
+  },
+
   // ============ PERFIL DEL USUARIO ACTUAL ============
 
   // Obtener datos del usuario logueado
