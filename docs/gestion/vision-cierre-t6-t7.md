@@ -20,11 +20,11 @@ Se lleva a T7
 - Seguridad para producción (RNF-004, 007, 008, 011, 012, 013, 014)
 - Ley 1581 (RNF-056), backups (RNF-025), correo (RNF-026), CI (RNF-042)
 - Rendimiento (RNF-015, 016, 019, 020) y UX/accesibilidad (RNF-031, 034, 036, 037, 049)
-- Cobertura del backend de 45 % a 70 %
-- IoT no comprometido en T6
+
+  
 
 Riesgos
 - Un solo backend (empezamos en T5)
 - Credenciales y clave JWT en el repositorio hasta pasarlas a .env
 - Evidencias en volúmenes Docker sin copia de seguridad
-- Conocimiento concentrado en un integrante
+
