@@ -16,8 +16,9 @@ Ciclo de cada defecto: **detectado** (prueba que falla) → **registrado** → *
 | DEF-06 | La configuración de ESLint no cargaba | Baja | Herramientas | Cerrado | #58 |
 | DEF-07 | Ruta `GET /dashboards/instructor` declarada dos veces | Baja | Dashboards | Cerrado | #59 |
 | DEF-08 | Mensajes de la política de contraseñas con tildes dañadas | Media | Usuarios / Autenticación | Cerrado | #60 |
+| DEF-09 | Dashboards responden 500 si hay documentos en el checklist | Alta | Dashboards | Cerrado | #__ |
 
-Totales: 8 registrados, 8 cerrados, 0 abiertos. 1 crítico, 2 altos, 2 medios, 3 bajos.
+Totales: 9 registrados, 9 cerrados, 0 abiertos. 1 crítico, 3 altos, 2 medios, 3 bajos.
 
 ---
 
@@ -106,3 +107,16 @@ Totales: 8 registrados, 8 cerrados, 0 abiertos. 1 crítico, 2 altos, 2 medios, 3
 | Obtenido | "La contraseÃ±a debe tener al menos un carÃ¡cter especial": el archivo `usuarios/schemas.py` tenía el texto UTF-8 codificado dos veces (desde el commit c8fa5f7). |
 | Corrección | Commit *fix(usuarios): DEF-08 mensajes de la política de contraseñas con tildes dañadas*: se recodificaron las 13 líneas afectadas. |
 | Re-ejecución | Antes: la prueba falla. Después: pasa; suite del backend 60/60. Caso CP-AUT-11. |
+
+## DEF-09 — Dashboards responden 500 si hay documentos en el checklist
+
+| Campo | Detalle |
+|---|---|
+| Severidad | Alta: el panel inicial de admin, coordinador e instructor no cargaba ("Failed to fetch") |
+| Detectado por | Prueba manual en otro equipo con datos reales; el navegador lo mostraba como error de CORS porque la respuesta 500 sale sin cabeceras CORS |
+| Pasos para reproducir | Tener al menos un proceso con documentos en `checklist_documentos_proceso` y abrir `GET /dashboards/instructor` (o `/admin`, `/coordinador`). |
+| Esperado | 200 con los indicadores del panel. |
+| Obtenido | 500: `AttributeError: 'str' object has no attribute 'value'` en `dashboards/crud.py`. La columna `estado` es un ENUM de PostgreSQL que SQLAlchemy devuelve como texto, no como Enum de Python. |
+| Por qué no lo detectaron las pruebas | Ninguna prueba creaba documentos de checklist antes de consultar los dashboards; la base de pruebas tenía el checklist vacío. |
+| Corrección | Commit *fix(dashboards): DEF-09 …*: se usa el valor sin `.value` cuando ya es texto. |
+| Re-ejecución | `tests/test_dashboards.py`: antes 2 fallos, después 2/2; suite completa 62/62. |
