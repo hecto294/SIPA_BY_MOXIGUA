@@ -81,7 +81,7 @@ Las pruebas se ejecutan **solas en GitHub** en cada push y en cada Pull Request 
 | Job | Qué ejecuta |
 |---|---|
 | Backend | Ruff, las 63 pruebas de pytest con cobertura total (mínimo 45 %) y la cobertura del módulo crítico de autenticación (mínimo 50 %) |
-| Frontend | ESLint, Vitest con cobertura (umbral 70 %) y el build de producción |
+| Frontend | ESLint, Vitest con cobertura (umbral 70 %) y el build de producción, con Node 22 |
 | API | Levanta la API con una base limpia y ejecuta la colección Postman con Newman (29 peticiones, 51 aserciones) |
 
 Cada ejecución guarda como artefactos el reporte HTML de cobertura y el resultado de Newman. También se puede lanzar a mano desde **Actions → CI - Pruebas SIPA → Run workflow**.
