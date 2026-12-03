@@ -60,6 +60,9 @@ CREATE TABLE usuarios (
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     reset_code VARCHAR(6),
     reset_code_expires_at TIMESTAMPTZ,
+    consentimiento_datos BOOLEAN NOT NULL DEFAULT FALSE,
+    fecha_consentimiento_datos TIMESTAMPTZ,
+    version_politica_datos VARCHAR(20),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
@@ -386,7 +389,6 @@ CREATE TABLE notificaciones_mensajes (
 -- ============================================================
 CREATE INDEX idx_usuario_roles_rol ON usuario_roles(rol_id);
 CREATE INDEX idx_usuarios_email_active ON usuarios(email) WHERE is_active;
-CREATE UNIQUE INDEX uq_usuarios_email_lower ON usuarios (LOWER(email));
 CREATE INDEX idx_usuarios_rol_id ON usuarios(rol_id);
 CREATE INDEX idx_usuarios_reset_code ON usuarios(reset_code) WHERE reset_code IS NOT NULL;
 CREATE INDEX idx_fichas_programa ON fichas(programa_id);

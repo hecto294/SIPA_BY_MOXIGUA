@@ -233,7 +233,6 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
     exitosos = 0
     fallidos = 0
     errores = []
-    detalle_advertencias = []
 
     for idx, row in df.iterrows():
         fila_num = int(idx) + 2
@@ -296,7 +295,14 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
             ).first():
                 raise ValueError(f"Documento duplicado: {documento}")
 
+            # --- Consentimiento de tratamiento de datos para aprendices ---
+            consentimiento_raw = row.get("consentimiento_datos", False)
+            consentimiento = str(consentimiento_raw).strip().lower() in {"true", "1", "si", "sí", "yes", "x"}
+            if rol_id == 4 and not consentimiento:
+                raise ValueError("El aprendiz debe tener consentimiento_datos = SI en el archivo")
+
             # --- Crear instancia ---
+            from datetime import datetime
             usuario = Usuario(
                 nombre=nombre,
                 apellido=apellido,
@@ -307,21 +313,10 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
                 telefono=telefono,
                 rol_id=rol_id,
                 is_active=True,
+                consentimiento_datos=consentimiento,
+                fecha_consentimiento_datos=datetime.utcnow() if consentimiento else None,
+                version_politica_datos="1.0" if consentimiento else None,
             )
-
-            # Advertencia si faltan campos opcionales recomendados
-            if not documento:
-                detalle_advertencias.append({
-                    "fila": fila_num,
-                    "advertencia": "Sin documento_identidad",
-                    "email": email,
-                })
-            if not telefono:
-                detalle_advertencias.append({
-                    "fila": fila_num,
-                    "advertencia": "Sin teléfono",
-                    "email": email,
-                })
 
             # --- SAVEPOINT ---
             nested = db.begin_nested()
@@ -358,9 +353,7 @@ def bulk_create_usuarios(db: Session, file_content: bytes, filename: str) -> dic
         "total": total,
         "exitosos": exitosos,
         "fallidos": fallidos,
-        "advertencias": len(detalle_advertencias),
         "errores": errores,
-        "detalle_advertencias": detalle_advertencias,
     }
 
 
@@ -378,6 +371,7 @@ def generar_plantilla_excel() -> bytes:
             "tipo_documento": "CC",
             "documento_identidad": "1023456789",
             "telefono": "3001234567",
+            "consentimiento_datos": "SI",
         },
         {
             "nombre": "Maria",
@@ -388,6 +382,7 @@ def generar_plantilla_excel() -> bytes:
             "tipo_documento": "CC",
             "documento_identidad": "1023456790",
             "telefono": "3001234568",
+            "consentimiento_datos": "NO APLICA",
         },
     ])
 

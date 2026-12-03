@@ -1,20 +1,7 @@
-// src/core/api/client.js
+﻿// src/core/api/client.js
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 const getToken = () => localStorage.getItem('token');
-
-// FastAPI devuelve `detail` como texto (errores HTTP) o como lista (422 de validación)
-const formatErrorDetail = (detail) => {
-  if (!detail) return '';
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) {
-    return detail
-      .map((d) => (d.msg || '').replace(/^Value error, /, ''))
-      .filter(Boolean)
-      .join('. ');
-  }
-  return '';
-};
 
 const handleResponse = async (response) => {
   // 🔥 SOLO redirigir al login si es 401 Y el usuario tenía token
@@ -39,7 +26,7 @@ const handleResponse = async (response) => {
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(formatErrorDetail(error.detail) || error.message || 'Error en la petición');
+    throw new Error(error.detail || error.message || 'Error en la petición');
   }
   
   if (response.status === 204) return null;

@@ -1,7 +1,7 @@
 # backend/app/modules/importacion/crud.py
 import csv
 import io
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, List, Tuple
 
 from openpyxl import load_workbook
@@ -74,6 +74,7 @@ def leer_archivo(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
 # ============================================================
 
 def validar_fila_usuario(data: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
+    data = {str(k).strip().lower(): v for k, v in data.items()}
     # 1. Buscar la contraseña (acepta 'contraseña', 'password' o 'password_hash')
     password_plano = None
     for key in ["contraseña", "password", "password_hash"]:
@@ -100,6 +101,11 @@ def validar_fila_usuario(data: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any
     if len(password_plano) < 8:
         return False, "La contraseña debe tener al menos 8 caracteres", None
 
+    consentimiento_raw = data.get("consentimiento_datos", False)
+    consentimiento = str(consentimiento_raw).strip().lower() in {"true", "1", "si", "sí", "yes", "x"}
+    if rol_id == 4 and not consentimiento:
+        return False, "El aprendiz debe incluir consentimiento_datos = SI en el archivo", None
+
     datos_procesados = {
         "nombre": str(data["nombre"]).strip(),
         "apellido": str(data["apellido"]).strip(),
@@ -109,6 +115,9 @@ def validar_fila_usuario(data: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any
         "telefono": data.get("telefono") or None,
         "rol_id": rol_id,
         "is_active": True,
+        "consentimiento_datos": consentimiento,
+        "fecha_consentimiento_datos": datetime.utcnow() if consentimiento else None,
+        "version_politica_datos": "1.0" if consentimiento else None,
     }
     return True, "", datos_procesados
 

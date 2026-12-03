@@ -665,6 +665,15 @@ def create_usuario(
             )
     
     usuario_data = data.model_dump()
+    if data.rol_id == Roles.APRENDIZ and not data.consentimiento_datos:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El aprendiz debe autorizar el tratamiento de sus datos personales."
+        )
+    if data.rol_id == Roles.APRENDIZ:
+        from datetime import datetime
+        usuario_data["fecha_consentimiento_datos"] = datetime.utcnow()
+        usuario_data["version_politica_datos"] = "1.0"
     new_usuario = crud.create_usuario(db, usuario_data)
     return new_usuario
 
@@ -859,12 +868,10 @@ from fastapi.responses import StreamingResponse
 def bulk_upload_usuarios(
     file: UploadFile = File(..., description="Excel (.xlsx) o CSV con usuarios"),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_role(Roles.ADMIN, Roles.COORDINADOR))
+    current_user: Usuario = Depends(require_admin)
 ):
-    """Carga masiva de usuarios desde Excel/CSV (Admin y Coordinador).
-    Retorna filas insertadas, con advertencia y rechazadas con motivo.
-    """
-    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xls", ".csv")):
+    """Carga masiva de usuarios desde Excel/CSV."""
+    if not file.filename.lower().endswith((".xlsx", ".xls", ".csv")):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Formato no soportado. Use .xlsx, .xls o .csv"
@@ -874,7 +881,7 @@ def bulk_upload_usuarios(
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El archivo excede el tamaño máximo de 10 MB"
+            detail="El archivo excede el tamano maximo de 10 MB"
         )
 
     try:
@@ -889,12 +896,6 @@ def bulk_upload_usuarios(
         "message": "Carga masiva completada",
         "filename": file.filename,
         "resultados": resultado,
-        "filas_insertadas": resultado.get("exitosos", 0),
-        "filas_con_advertencia": resultado.get("advertencias", 0),
-        "filas_rechazadas": resultado.get("fallidos", 0),
-        "detalle_advertencias": resultado.get("detalle_advertencias", []),
-        "detalle_rechazadas": resultado.get("errores", []),
-        "total_filas": resultado.get("total", 0),
     }
 
 
