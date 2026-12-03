@@ -17,8 +17,9 @@ Ciclo de cada defecto: **detectado** (prueba que falla) → **registrado** → *
 | DEF-07 | Ruta `GET /dashboards/instructor` declarada dos veces | Baja | Dashboards | Cerrado | #59 |
 | DEF-08 | Mensajes de la política de contraseñas con tildes dañadas | Media | Usuarios / Autenticación | Cerrado | #60 |
 | DEF-09 | Dashboards responden 500 si hay documentos en el checklist | Alta | Dashboards | Cerrado | #__ |
+| DEF-10 | `package-lock.json` del frontend con marcas de conflicto de git | Media | Frontend / build | Cerrado | #__ |
 
-Totales: 9 registrados, 9 cerrados, 0 abiertos. 1 crítico, 3 altos, 2 medios, 3 bajos.
+Totales: 10 registrados, 10 cerrados, 0 abiertos. 1 crítico, 3 altos, 3 medios, 3 bajos.
 
 ---
 
@@ -120,3 +121,13 @@ Totales: 9 registrados, 9 cerrados, 0 abiertos. 1 crítico, 3 altos, 2 medios, 3
 | Por qué no lo detectaron las pruebas | Ninguna prueba creaba documentos de checklist antes de consultar los dashboards; la base de pruebas tenía el checklist vacío. |
 | Corrección | Commit *fix(dashboards): DEF-09 …*: se usa el valor sin `.value` cuando ya es texto. |
 | Re-ejecución | `tests/test_dashboards.py`: antes 2 fallos, después 2/2; suite completa 62/62. |
+
+## DEF-10 — `package-lock.json` del frontend con marcas de conflicto de git
+
+| Campo | Detalle |
+|---|---|
+| Severidad | Media: impide una instalación reproducible del frontend (`npm ci`), que es la que usa la integración continua |
+| Detectado por | Al configurar GitHub Actions: `npm ci` respondía `EUSAGE … can only install with an existing package-lock.json`. El archivo tenía 16 bloques `<<<<<<< HEAD … >>>>>>>` y no era un JSON válido |
+| Origen | Commit 28736f1 (29-oct-2026, merge de week-03): el conflicto del lockfile se fusionó sin resolver. No se notó porque el Dockerfile usa `npm install`, que regenera el lock |
+| Corrección | Se regeneró `frontend/package-lock.json` con `npm install --package-lock-only` |
+| Re-ejecución | `npm ci` instala 368 paquetes sin error; ESLint 0 errores, Vitest 14/14 y build correcto con el lock nuevo. El job *Frontend* del workflow lo verifica en cada push |

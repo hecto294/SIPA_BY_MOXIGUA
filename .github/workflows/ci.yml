@@ -1,0 +1,138 @@
+# Integración continua de SIPA: se ejecuta sola en cada push y Pull Request
+# hacia main o develop. Corre el linter, las pruebas con cobertura, el build
+# y la colección Postman. Resultados: pestaña "Actions" del repositorio.
+name: CI - Pruebas SIPA
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch: # permite ejecutarlo a mano desde la pestaña Actions
+
+env:
+  SECRET_KEY: clave-de-pruebas-ci-con-mas-de-32-caracteres-1234567890
+  ENVIRONMENT: development
+  PYTHONPATH: .
+
+jobs:
+  backend:
+    name: Backend (Ruff + pytest con cobertura)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/sipa_test?options=-c%20search_path=etapa_productiva
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/sipa_test?options=-c%20search_path=etapa_productiva
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+      - name: Linter (Ruff)
+        run: ruff check .
+      - name: Pruebas unitarias e integración (pytest + cobertura total)
+        run: python -m pytest --cov-report=term-missing --cov-report=html:htmlcov
+      - name: Cobertura del módulo crítico (autenticación, mínimo 50 %)
+        run: >-
+          python -m pytest tests/test_auth.py tests/test_auth_recuperacion.py -o addopts=""
+          --cov=app/modules/auth --cov-report=term-missing --cov-fail-under=50
+      - name: Guardar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-backend
+          path: backend/htmlcov
+
+  frontend:
+    name: Frontend (ESLint + Vitest + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Linter (ESLint)
+        run: npm run lint
+      - name: Pruebas (Vitest con cobertura)
+        run: npm run test:coverage
+      - name: Build de producción
+        run: npm run build
+
+  api:
+    name: API (colección Postman con Newman)
+    runs-on: ubuntu-latest
+    needs: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/sipa_postman?options=-c%20search_path=etapa_productiva
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Instalar dependencias
+        run: |
+          pip install -r backend/requirements.txt
+          npm install -g newman
+      - name: Preparar base de pruebas y levantar la API
+        working-directory: backend
+        run: |
+          python ../docs/pruebas/postman/seed_postman.py
+          nohup uvicorn app.main:app --port 8000 > ../uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 1; done
+      - name: Ejecutar colección Postman
+        working-directory: docs/pruebas/postman
+        run: >-
+          newman run SIPA.postman_collection.json
+          -e SIPA-local.postman_environment.json
+          --env-var baseUrl=http://localhost:8000
+          --reporters cli,junit --reporter-junit-export newman-resultado.xml
+      - name: Guardar resultado de Newman
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-newman
+          path: |
+            docs/pruebas/postman/newman-resultado.xml
+            uvicorn.log
