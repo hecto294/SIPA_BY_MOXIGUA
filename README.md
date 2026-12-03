@@ -1,5 +1,7 @@
 # SIPA by Moxigua
 
+[![CI - Pruebas SIPA](https://github.com/hecto294/SIPA_BY_MOXIGUA/actions/workflows/ci.yml/badge.svg)](https://github.com/hecto294/SIPA_BY_MOXIGUA/actions/workflows/ci.yml)
+
 **Sistema de Información para el seguimiento de la Etapa Productiva** de los aprendices del SENA. Permite a coordinadores, instructores, apoyo administrativo y aprendices gestionar el proceso completo: asignación de empresa y alternativa, bitácoras, momentos de seguimiento, charlas, novedades, certificados y reportes.
 
 | Capa | Tecnología |
@@ -71,6 +73,20 @@ npm run dev                                             # http://localhost:5173
 Variables de entorno: ver [`backend/.env.example`](backend/.env.example) y [`frontend/.env.example`](frontend/.env.example). `SECRET_KEY` es obligatoria (mínimo 32 caracteres).
 
 ## 3. Pruebas
+
+### Integración continua (GitHub Actions)
+
+Las pruebas se ejecutan **solas en GitHub** en cada push y en cada Pull Request hacia `main` o `develop` (`.github/workflows/ci.yml`). Los resultados se ven en la pestaña **Actions** del repositorio:
+
+| Job | Qué ejecuta |
+|---|---|
+| Backend | Ruff, las 63 pruebas de pytest con cobertura total (mínimo 45 %) y la cobertura del módulo crítico de autenticación (mínimo 50 %) |
+| Frontend | ESLint, Vitest con cobertura (umbral 70 %) y el build de producción, con Node 22 |
+| API | Levanta la API con una base limpia y ejecuta la colección Postman con Newman (29 peticiones, 51 aserciones) |
+
+Cada ejecución guarda como artefactos el reporte HTML de cobertura y el resultado de Newman. También se puede lanzar a mano desde **Actions → CI - Pruebas SIPA → Run workflow**.
+
+### Ejecutar las pruebas en local
 
 Plan, matriz de casos, reporte de ejecución y registro de defectos: [`docs/pruebas/`](docs/pruebas/).
 

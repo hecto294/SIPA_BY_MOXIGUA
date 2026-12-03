@@ -22,6 +22,8 @@ Prioridad según **impacto** (qué pasa si no se atiende) y **esfuerzo**. P1 = a
 
 ## Ya resuelto en el cierre de T6
 
+- Integración continua con GitHub Actions (`.github/workflows/ci.yml`): backend, frontend y colección Postman en cada push y PR (deuda #7).
+
 - Scripts de arreglos puntuales (`fix_*.py`, `datos_prueba*.py`, `crear_usuario.py`, `reset_pass.py`, `run_all.py`) movidos a `scripts/legacy/`.
 - ESLint y Ruff configurados y sin errores (DEF-06, DEF-07).
 - Pruebas aisladas en una base separada (DEF-03).
