@@ -15,7 +15,7 @@ from app.core.database import set_current_user_id
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")  # Authorize de Swagger
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
