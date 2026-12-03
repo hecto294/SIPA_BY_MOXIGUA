@@ -126,4 +126,4 @@ scripts/legacy/   scripts antiguos de datos y arreglos puntuales (no se usan en 
 
 ## Equipo
 
-@hecto294 · @orjueladavid-dotcom · @tiagoma1805-alt · @DanielToji
+Héctor (@hecto294) · David Orjuela (@orjueladavid-dotcom) · Thiago (@tiagoma1805-alt)

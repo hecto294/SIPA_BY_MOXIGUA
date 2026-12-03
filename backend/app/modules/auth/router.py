@@ -3,6 +3,7 @@ import os
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -16,6 +17,16 @@ from app.models import Usuario, Rol
 from app.modules.auth import schemas, crud
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/token", include_in_schema=False)
+def token_swagger(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    """Login con formulario para el botón Authorize de Swagger (/docs).
+
+    En "username" va el correo. El frontend sigue usando POST /auth/login (JSON).
+    """
+    datos = login(schemas.LoginRequest(email=form.username, password=form.password), db)
+    return {"access_token": datos["access_token"], "token_type": "bearer"}
 
 
 @router.post("/login")

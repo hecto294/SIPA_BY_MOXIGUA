@@ -86,7 +86,7 @@ def _obtener_documentos_pendientes_por_proceso(
         {
             "proceso_id": item.proceso_id,
             "tipo_documento": item.tipo_documento,
-            "estado": item.estado.value,
+            "estado": getattr(item.estado, "value", item.estado),  # DEF-09: la columna ENUM devuelve str
         }
         for item in items
     ]
